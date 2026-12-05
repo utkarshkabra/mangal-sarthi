@@ -1,0 +1,343 @@
+package com.utkarshkabra.mangalsarthi.ui.screens
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.navigation.NavController
+import com.utkarshkabra.mangalsarthi.AppEvents
+import com.utkarshkabra.mangalsarthi.data.Duty
+import com.utkarshkabra.mangalsarthi.data.Event
+import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.Phones
+import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Profile
+import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.i18n.Fmt
+import com.utkarshkabra.mangalsarthi.i18n.Langs
+import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.reminders.Notifications
+import com.utkarshkabra.mangalsarthi.reminders.ReminderScheduler
+import com.utkarshkabra.mangalsarthi.share.PlanLink
+import com.utkarshkabra.mangalsarthi.share.Updates
+import com.utkarshkabra.mangalsarthi.share.WhatsApp
+import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
+import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
+import com.utkarshkabra.mangalsarthi.ui.components.Tag
+import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+@Composable
+fun OnboardingScreen() {
+    val s = S
+    val profile by Prefs.profile.collectAsState()
+    var name by rememberSaveable { mutableStateOf(profile.name) }
+    var phone by rememberSaveable { mutableStateOf(profile.phone) }
+    var tried by remember { mutableStateOf(false) }
+    val normalized = Phones.normalize(phone)
+    val valid = Phones.isValid(normalized) && name.isNotBlank()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Icons.Default.Celebration, contentDescription = null, tint = Maroon, modifier = Modifier.size(56.dp))
+        Text(s.appName, style = MaterialTheme.typography.headlineSmall, color = Maroon, fontWeight = FontWeight.Bold)
+        Text(s.tagline, style = MaterialTheme.typography.bodyLarge)
+
+        SectionHeader(s.chooseLanguage)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Langs.choices.forEach { (code, label) ->
+                FilterChip(
+                    selected = profile.lang == code,
+                    onClick = { Prefs.save(profile.copy(lang = code)) },
+                    label = { Text(label, style = MaterialTheme.typography.titleMedium) },
+                )
+            }
+        }
+
+        SectionHeader(s.welcomeTitle)
+        Text(s.welcomeBody, style = MaterialTheme.typography.bodyLarge)
+
+        OutlinedTextField(
+            value = name, onValueChange = { name = it },
+            label = { Text(s.yourName) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = phone, onValueChange = { phone = it },
+            label = { Text(s.yourMobile) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            isError = tried && !Phones.isValid(normalized),
+            supportingText = { Text(if (tried && !Phones.isValid(normalized)) s.invalidMobile else s.mobileHelp) },
+        )
+        Button(
+            onClick = {
+                tried = true
+                if (valid) Prefs.save(profile.copy(name = name.trim(), phone = normalized, onboarded = true))
+            },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) { Text(s.start, style = MaterialTheme.typography.titleMedium) }
+    }
+}
+
+private data class UpcomingDuty(val occ: Occasion, val event: Event, val duty: Duty, val at: LocalDateTime, val day: LocalDate)
+
+private fun upcomingFor(occasions: List<Occasion>, profile: Profile): List<UpcomingDuty> {
+    val now = LocalDateTime.now().minusHours(2)
+    val out = ArrayList<UpcomingDuty>()
+    for (o in occasions) {
+        val me = o.personByPhone(profile.phone) ?: continue
+        for ((e, d) in o.allDuties()) {
+            if (me.id !in d.personIds) continue
+            val t = d.localTime() ?: e.localTime() ?: LocalTime.of(8, 0)
+            for (day in d.days()) {
+                val at = LocalDateTime.of(day, t)
+                if (at.isAfter(now)) { out += UpcomingDuty(o, e, d, at, day); break }
+            }
+        }
+    }
+    return out.sortedBy { it.at }.take(10)
+}
+
+@Composable
+fun HomeScreen(nav: NavController) {
+    val s = S
+    val context = LocalContext.current
+    val occasions by Repo.occasions.collectAsState()
+    val profile by Prefs.profile.collectAsState()
+    var showPaste by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf<Updates.Release?>(null) }
+    var needsSetup by remember { mutableStateOf(false) }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        needsSetup = !Notifications.canPost(context) || !ReminderScheduler.canExact(context)
+    }
+
+    LifecycleResumeEffect(Unit) {
+        needsSetup = !Notifications.canPost(context) || !ReminderScheduler.canExact(context)
+        onPauseOrDispose { }
+    }
+
+    LaunchedEffect(Unit) {
+        // Ask once for notification permission on Android 13+.
+        if (Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(context) && !Prefs.setupGuideSeen) {
+            Prefs.setupGuideSeen = true
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val day = 24 * 60 * 60 * 1000L
+        if (System.currentTimeMillis() - Prefs.lastUpdateCheck > day) {
+            update = Updates.newerThanInstalled()
+            Prefs.lastUpdateCheck = System.currentTimeMillis()
+        }
+    }
+
+    val upcoming = remember(occasions, profile) { upcomingFor(occasions, profile) }
+
+    Scaffold(
+        topBar = {
+            MsTopBar(title = s.appName, subtitle = profile.name, actions = {
+                IconButton(onClick = { showPaste = true }) { Icon(Icons.Default.Link, contentDescription = s.importFromLink) }
+                IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = s.settings) }
+            })
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { nav.navigate(Routes.NEW) },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(s.newOccasion) },
+            )
+        },
+    ) { pad ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            update?.let { rel ->
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(s.updateAvailable(rel.versionName), Modifier.weight(1f))
+                            TextButton(onClick = { WhatsApp.openUrl(context, PlanLink.APK) }) { Text(s.download) }
+                        }
+                    }
+                }
+            }
+            if (needsSetup) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(s.reminderSetupBanner, Modifier.weight(1f))
+                            TextButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Text(s.setupNow) }
+                        }
+                    }
+                }
+            }
+
+            if (upcoming.isNotEmpty()) {
+                item { SectionHeader(s.myUpcomingDuties) }
+                items(upcoming, key = { it.occ.id + it.duty.id }) { u ->
+                    ElevatedCard(
+                        Modifier.fillMaxWidth().clickable { nav.navigate(Routes.duty(u.occ.id, u.event.id, u.duty.id)) },
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(u.duty.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                Fmt.date(u.day, s) + (u.duty.localTime() ?: u.event.localTime())?.let { " · " + Fmt.time(it, s) }.orEmpty(),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                listOf(u.event.name.takeIf { !u.event.general }, u.duty.venue.ifBlank { u.event.venue }.ifBlank { null }, u.occ.name)
+                                    .filterNotNull().joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { SectionHeader(s.myOccasions) }
+            if (occasions.isEmpty()) {
+                item {
+                    Column {
+                        EmptyState(s.noOccasions)
+                        Text(s.noOccasionsHelp, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 8.dp))
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { showPaste = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Link, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(s.importFromLink)
+                        }
+                    }
+                }
+            }
+            items(occasions, key = { it.id }) { o ->
+                OccasionCard(o, profile.phone) { nav.navigate(Routes.occ(o.id)) }
+            }
+        }
+    }
+
+    if (showPaste) PasteLinkDialog(onDismiss = { showPaste = false })
+}
+
+@Composable
+private fun OccasionCard(o: Occasion, myPhone: String, onClick: () -> Unit) {
+    val s = S
+    val role = o.roleOf(myPhone)
+    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(o.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Maroon)
+            val range = Fmt.occasionRange(o, s)
+            if (range.isNotBlank()) Text(range, style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tag(s.eventsCount(o.events.count { !it.general }))
+                Tag(s.dutiesCount(o.allDuties().size))
+                Tag(
+                    when (role) {
+                        2 -> s.roleOrganizer
+                        1 -> s.roleCollaborator
+                        0 -> s.roleKaryakarta
+                        else -> if (o.organizerPhone.isBlank()) s.roleOrganizer else s.peopleCount(o.people.size)
+                    },
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PasteLinkDialog(onDismiss: () -> Unit) {
+    val s = S
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.importFromLink) },
+        text = {
+            OutlinedTextField(
+                value = text, onValueChange = { text = it },
+                placeholder = { Text(s.pasteLinkHint) },
+                minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { AppEvents.incomingText.value = text; onDismiss() }, enabled = text.isNotBlank()) {
+                Text(s.importButton)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    )
+}
