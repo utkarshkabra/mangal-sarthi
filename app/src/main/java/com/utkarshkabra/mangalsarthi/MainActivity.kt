@@ -1,10 +1,13 @@
 package com.utkarshkabra.mangalsarthi
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.IntentCompat
+import com.utkarshkabra.mangalsarthi.share.PlanFile
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.AppRoot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,8 +47,23 @@ class MainActivity : ComponentActivity() {
                 val duty = intent.getStringExtra("duty")
                 if (occ != null && ev != null && duty != null) AppEvents.openDuty.value = AppEvents.DutyRef(occ, ev, duty)
             }
-            Intent.ACTION_VIEW -> AppEvents.incomingText.value = intent.dataString
-            Intent.ACTION_SEND -> AppEvents.incomingText.value = intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data
+                if (uri != null && uri.scheme == "content") readFile(uri, null) else AppEvents.incomingText.value = intent.dataString
+            }
+            Intent.ACTION_SEND -> {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                if (stream != null) readFile(stream, text) else AppEvents.incomingText.value = text
+            }
         }
+    }
+
+    /** A plan file tapped in WhatsApp, or shared to us. Read off the main thread; it is small. */
+    private fun readFile(uri: Uri, fallback: String?) {
+        Thread {
+            val content = PlanFile.read(applicationContext, uri)
+            AppEvents.incomingText.value = content ?: fallback ?: ""
+        }.start()
     }
 }

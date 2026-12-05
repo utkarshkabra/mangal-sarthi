@@ -81,8 +81,10 @@ object PlanLink {
     )
 
     /** Finds a plan inside any text: a full WhatsApp message, the link alone, or the app link. */
-    fun findIn(text: String?): Occasion? {
-        if (text.isNullOrBlank()) return null
+    fun findIn(raw: String?): Occasion? {
+        if (raw.isNullOrBlank()) return null
+        // Some apps slip invisible characters into long text; they are never part of a plan.
+        val text = raw.replace(Regex("[­​-‏⁠﻿]"), "")
         for (p in patterns) {
             val m = p.find(text) ?: continue
             decode(m.groupValues[1])?.let { return it }
