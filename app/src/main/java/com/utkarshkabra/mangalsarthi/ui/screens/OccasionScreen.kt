@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 
 package com.utkarshkabra.mangalsarthi.ui.screens
 
@@ -6,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -289,7 +293,11 @@ private fun EventsTab(nav: NavController, o: Occasion, me: Person?, canEdit: Boo
                     if (e.venue.isNotBlank()) Text("📍 " + e.venue, style = MaterialTheme.typography.bodyMedium)
                     val mine = if (me == null) 0 else e.duties.count { me.id in it.personIds }
                     val empty = e.duties.count { it.personIds.isEmpty() }
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Tag(s.dutiesCount(e.duties.size))
                         if (mine > 0) Tag(s.myDutiesCount(mine), color = LeafGreen.copy(alpha = 0.18f), textColor = MaterialTheme.colorScheme.onSurface)
                         if (canEdit && empty > 0) Tag(
@@ -337,7 +345,7 @@ private fun DutiesTab(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "filters") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (me != null) FilterChip(selected = onlyMine, onClick = { setOnlyMine(!onlyMine) }, label = { Text(s.onlyMyDuties) })
                 Box {
                     FilterChip(

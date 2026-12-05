@@ -60,13 +60,32 @@
                     android:scheme="https" />
             </intent-filter>
 
-            <!-- Long-press a WhatsApp message, Share, Mangal Sarthi -->
+            <!-- A plan file tapped in WhatsApp: "Open with Mangal Sarthi" -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Long-press a WhatsApp message or file, Share, Mangal Sarthi -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Shares only the plan files the app attaches to WhatsApp messages -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.plans"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/plan_files" />
+        </provider>
 
         <receiver
             android:name=".reminders.ReminderReceiver"

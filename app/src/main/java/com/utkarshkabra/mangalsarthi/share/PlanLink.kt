@@ -84,7 +84,7 @@ object PlanLink {
     fun findIn(raw: String?): Occasion? {
         if (raw.isNullOrBlank()) return null
         // Some apps slip invisible characters into long text; they are never part of a plan.
-        val text = raw.replace(Regex("[­​-‏⁠﻿]"), "")
+        val text = raw.replace(Regex("[\\u00AD\\u200B-\\u200F\\u2060\\uFEFF]"), "")
         for (p in patterns) {
             val m = p.find(text) ?: continue
             decode(m.groupValues[1])?.let { return it }

@@ -6,6 +6,8 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +74,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     val s = S
@@ -101,7 +104,8 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (canEdit) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Wraps to a second line on narrow phones or with large text.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(
                     onClick = { if (hasContactsPermission(context)) pickingMany = true else askContacts = true },
                     label = { Text(s.addFromContacts) },
