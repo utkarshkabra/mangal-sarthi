@@ -25,9 +25,10 @@ android {
             val ksFile = System.getenv("MS_KEYSTORE_FILE")
             if (ksFile != null && file(ksFile).exists()) {
                 storeFile = file(ksFile)
-                storePassword = System.getenv("MS_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("MS_KEY_ALIAS")
-                keyPassword = System.getenv("MS_KEY_PASSWORD")
+                // trim(): secrets pasted into GitHub often carry a stray newline
+                storePassword = System.getenv("MS_KEYSTORE_PASSWORD")?.trim()
+                keyAlias = System.getenv("MS_KEY_ALIAS")?.trim()
+                keyPassword = System.getenv("MS_KEY_PASSWORD")?.trim()
             } else {
                 // Local builds without the release key fall back to the debug key.
                 val debug = getByName("debug")
