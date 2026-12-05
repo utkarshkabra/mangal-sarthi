@@ -1,0 +1,51 @@
+package com.utkarshkabra.mangalsarthi
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.utkarshkabra.mangalsarthi.share.WhatsApp
+import com.utkarshkabra.mangalsarthi.ui.AppRoot
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** Things that arrive from outside the app (links, shares, notification taps) for the UI to act on. */
+object AppEvents {
+    val incomingText = MutableStateFlow<String?>(null)
+    data class DutyRef(val occ: String, val event: String, val duty: String)
+    val openDuty = MutableStateFlow<DutyRef?>(null)
+}
+
+class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_OPEN_DUTY = "com.utkarshkabra.mangalsarthi.OPEN_DUTY"
+        const val ACTION_SHARE_TEXT = "com.utkarshkabra.mangalsarthi.SHARE_TEXT"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        setContent { AppRoot() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_SHARE_TEXT -> intent.getStringExtra("text")?.let { WhatsApp.share(this, it) }
+            ACTION_OPEN_DUTY -> {
+                val occ = intent.getStringExtra("occ")
+                val ev = intent.getStringExtra("event")
+                val duty = intent.getStringExtra("duty")
+                if (occ != null && ev != null && duty != null) AppEvents.openDuty.value = AppEvents.DutyRef(occ, ev, duty)
+            }
+            Intent.ACTION_VIEW -> AppEvents.incomingText.value = intent.dataString
+            Intent.ACTION_SEND -> AppEvents.incomingText.value = intent.getStringExtra(Intent.EXTRA_TEXT)
+        }
+    }
+}

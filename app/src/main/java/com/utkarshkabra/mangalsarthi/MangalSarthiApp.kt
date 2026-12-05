@@ -1,0 +1,15 @@
+package com.utkarshkabra.mangalsarthi
+
+import android.app.Application
+import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.reminders.Notifications
+
+class MangalSarthiApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+        Repo.init(this)
+        Notifications.createChannel(this)
+    }
+}
