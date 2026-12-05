@@ -3,6 +3,7 @@ package com.utkarshkabra.mangalsarthi.share
 import com.utkarshkabra.mangalsarthi.data.AppJson
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.PlanOps
+import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -74,7 +75,12 @@ object PlanLink {
     fun save(incoming: Occasion): ImportResult {
         val local = Repo.get(incoming.id)
         return if (local == null) {
-            Repo.write(incoming)
+            // A ready-made plan with no organiser yet: whoever opens it first becomes the organiser.
+            val plan = if (incoming.organizerPhone.isBlank()) {
+                val me = Prefs.profile.value
+                PlanOps.withOrganizer(incoming, me.name, me.phone, System.currentTimeMillis())
+            } else incoming
+            Repo.write(plan)
             ImportResult.NEW
         } else {
             val merged = PlanOps.merge(local, incoming)

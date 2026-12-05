@@ -155,7 +155,7 @@ fun ImportDialog(text: String?, onOpen: (String) -> Unit, onDismiss: () -> Unit)
                     if (plan.organizerName.isNotBlank()) Text(s.organiser(plan.organizerName))
                     Text(s.planVersion(plan.version))
                     Spacer(Modifier.height(8.dp))
-                    if (me == null && plan.organizerPhone != profile.phone) {
+                    if (me == null && plan.organizerPhone.isNotBlank() && plan.organizerPhone != profile.phone) {
                         Text(s.notInPlan, color = MaterialTheme.colorScheme.error)
                     } else {
                         Text(s.yourDutiesInPlan(myCount), fontWeight = FontWeight.SemiBold)
