@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>मंगल सारथी · प्लान खोलें</title>
+<meta name="description" content="मंगल सारथी ऐप में अपना कार्यक्रम प्लान खोलें / Open your plan in Mangal Sarthi">
+<meta property="og:title" content="मंगल सारथी · कार्यक्रम प्लान">
+<meta property="og:description" content="दबाएं और मंगल सारथी ऐप में प्लान खोलें · Tap to open the plan in Mangal Sarthi">
+<meta name="robots" content="noindex">
+<style>
+  :root { --maroon:#8E1B2B; --saffron:#E8710A; --cream:#FFFAF3; --ink:#2b1a12; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Noto Sans Devanagari", "Noto Sans", system-ui, sans-serif; background: var(--cream); color: var(--ink); line-height:1.5; }
+  header { background: var(--maroon); color:#fff; padding: 22px 20px 18px; }
+  header h1 { margin:0; font-size: 1.6rem; }
+  header p { margin:4px 0 0; opacity:.9; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px; }
+  .btn { display:block; text-align:center; text-decoration:none; font-weight:700; font-size:1.15rem;
+         padding: 16px; border-radius: 14px; margin: 12px 0; }
+  .primary { background: var(--maroon); color:#fff; }
+  .secondary { background:#fff; color: var(--maroon); border: 2px solid var(--maroon); }
+  .card { background:#fff; border-radius: 14px; padding: 16px 18px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 8px; font-size: 1.1rem; color: var(--maroon); }
+  ol { padding-left: 1.2rem; margin: 0; }
+  li { margin: 6px 0; }
+  .muted { color:#6b5a50; font-size: .9rem; }
+  .err { color: #b3261e; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🪔 मंगल सारथी</h1>
+  <p>Mangal Sarthi · कार्यक्रम प्लान</p>
+</header>
+<main>
+  <div id="has-plan">
+    <a id="open" class="btn primary" href="#">ऐप में प्लान खोलें<br><small>Open plan in the app</small></a>
+    <a class="btn secondary" href="https://github.com/utkarshkabra/mangal-sarthi/releases/latest/download/mangal-sarthi.apk">
+      ऐप डाउनलोड करें<br><small>Download the app (first time only)</small></a>
+    <div class="card">
+      <h2>पहली बार? / First time?</h2>
+      <ol>
+        <li>ऊपर <b>"ऐप डाउनलोड करें"</b> दबाएं। <span class="muted">Tap "Download the app".</span></li>
+        <li>डाउनलोड हुई फ़ाइल खोलें। फोन पूछे तो <b>"Allow / अनुमति दें"</b> और फिर <b>"Install"</b> दबाएं। <span class="muted">If Play Protect warns, tap "Install anyway".</span></li>
+        <li>ऐप खोलें, भाषा चुनें, अपना नाम और <b>वही मोबाइल नंबर</b> डालें जो आयोजक के पास है।</li>
+        <li>WhatsApp पर वापस जाकर यह लिंक फिर से दबाएं और <b>"ऐप में प्लान खोलें"</b> दबाएं।</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>लिंक नहीं खुल रहा? / Link not opening?</h2>
+      <p>WhatsApp में मैसेज को दबाकर रखें → <b>Share / फॉरवर्ड</b> → <b>Mangal Sarthi</b> चुनें।</p>
+      <p class="muted">Long-press the WhatsApp message → Share → choose Mangal Sarthi.</p>
+    </div>
+  </div>
+  <div id="no-plan" hidden>
+    <p class="err">इस लिंक में प्लान नहीं है। आयोजक से दोबारा भेजने को कहें।</p>
+    <p class="muted">This link doesn't contain a plan. Ask the organiser to share it again.</p>
+    <a class="btn secondary" href="../">मंगल सारथी के बारे में / About Mangal Sarthi</a>
+  </div>
+  <p class="muted">🔒 आपका प्लान इस पेज के सर्वर पर नहीं जाता: वह लिंक के "#" वाले हिस्से में रहता है, जो ब्राउज़र किसी को नहीं भेजता।<br>
+  Your plan is never sent to this website: it lives after the "#" in the link, which browsers keep on your phone.</p>
+</main>
+<script>
+  (function () {
+    var data = (location.hash || "").replace(/^#/, "");
+    if (!/^[A-Za-z0-9_.\-]{8,}$/.test(data)) {
+      document.getElementById("has-plan").hidden = true;
+      document.getElementById("no-plan").hidden = false;
+      return;
+    }
+    var apk = "https://github.com/utkarshkabra/mangal-sarthi/releases/latest/download/mangal-sarthi.apk";
+    var isAndroid = /Android/i.test(navigator.userAgent);
+    var href = isAndroid
+      ? "intent://import?d=" + data + "#Intent;scheme=mangalsarthi;package=com.utkarshkabra.mangalsarthi;S.browser_fallback_url=" + encodeURIComponent(apk) + ";end"
+      : "mangalsarthi://import?d=" + data;
+    document.getElementById("open").href = href;
+  })();
+</script>
+</body>
+</html>
