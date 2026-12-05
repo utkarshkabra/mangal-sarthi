@@ -8,6 +8,8 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Only to tick many contacts at once when adding karyakartas. Read on the phone, never sent anywhere. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Only used to check GitHub for a newer version of the app. No plan data is ever sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
