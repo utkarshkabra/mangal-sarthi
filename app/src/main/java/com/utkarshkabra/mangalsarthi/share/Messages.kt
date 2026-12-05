@@ -5,6 +5,9 @@ import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Strings
+import com.utkarshkabra.mangalsarthi.i18n.digestTitle
+import com.utkarshkabra.mangalsarthi.i18n.greeting
+import com.utkarshkabra.mangalsarthi.i18n.morningPart
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter

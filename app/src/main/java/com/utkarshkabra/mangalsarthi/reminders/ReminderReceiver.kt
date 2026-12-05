@@ -19,6 +19,8 @@ import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Langs
+import com.utkarshkabra.mangalsarthi.i18n.nDigestTitle
+import com.utkarshkabra.mangalsarthi.i18n.nTomorrowAt
 import com.utkarshkabra.mangalsarthi.share.Messages
 
 object Notifications {
@@ -61,6 +63,40 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         val occ = Repo.get(intent.getStringExtra("occ") ?: return) ?: return
+
+        if (kind == ReminderScheduler.KIND_DIGEST) {
+            val digestDay = Dates.parseDate(intent.getStringExtra("day") ?: "") ?: return
+            val text = Messages.dayPlan(occ, digestDay, s, morningOnly = true) ?: return
+            val digestCode = intent.data?.host?.toIntOrNull() ?: (occ.id + digestDay).hashCode()
+            val shareDigest = PendingIntent.getActivity(
+                context, digestCode + 1,
+                Intent(context, MainActivity::class.java)
+                    .setAction(MainActivity.ACTION_SHARE_TEXT)
+                    .putExtra("text", text)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val openApp = PendingIntent.getActivity(
+                context, digestCode,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val digestN = NotificationCompat.Builder(context, Notifications.CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(s.nDigestTitle)
+                .setContentText(occ.name)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setSubText(occ.name)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setContentIntent(openApp)
+                .addAction(0, s.nShare, shareDigest)
+                .setAutoCancel(true)
+                .build()
+            post(nm, digestCode, digestN)
+            return
+        }
+
         val event = occ.events.firstOrNull { it.id == intent.getStringExtra("event") } ?: return
         val duty = event.duties.firstOrNull { it.id == intent.getStringExtra("duty") } ?: return
         val day = Dates.parseDate(intent.getStringExtra("day") ?: "")
@@ -74,12 +110,14 @@ class ReminderReceiver : BroadcastReceiver() {
             else -> ""
         }
         val prefix = if (mine) "" else "${s.nTeamDuty} · "
-        val title = when (kind) {
-            ReminderScheduler.KIND_DAY -> s.nTodayTitle(duty.title)
-            ReminderScheduler.KIND_FIRST -> "⏰ $whenText: ${duty.title}"
+        val t = duty.localTime() ?: event.localTime()
+        val moved = intent.getBooleanExtra("moved", false)
+        val title = when {
+            moved -> "🌙 ${s.nTomorrowAt(t?.let { Fmt.time(it, s) } ?: "")}: ${duty.title}"
+            kind == ReminderScheduler.KIND_DAY -> s.nTodayTitle(duty.title)
+            kind == ReminderScheduler.KIND_FIRST -> "⏰ $whenText: ${duty.title}"
             else -> "🔔 $whenText: ${duty.title}"
         }
-        val t = duty.localTime() ?: event.localTime()
         val venue = duty.venue.ifBlank { event.venue }
         val shortText = listOfNotNull(
             t?.let { Fmt.time(it, s) },
