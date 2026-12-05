@@ -44,7 +44,28 @@ jobs:
           MS_KEYSTORE_PASSWORD: ${{ secrets.MS_KEYSTORE_PASSWORD }}
           MS_KEY_ALIAS: ${{ secrets.MS_KEY_ALIAS }}
           MS_KEY_PASSWORD: ${{ secrets.MS_KEY_PASSWORD }}
-        run: gradle --no-daemon --stacktrace assembleRelease
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Show errors
+        if: failure()
+        run: |
+          grep -E "^e: |What went wrong|Could not|> " "$RUNNER_TEMP/build.log" | head -40 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+
+      - name: Save build log to the build-logs branch
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs" && cd "$RUNNER_TEMP/logs"
+          git init -q -b build-logs
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          cp "$RUNNER_TEMP/build.log" latest-build.log 2>/dev/null || echo "no log" > latest-build.log
+          echo "run ${{ github.run_number }} commit ${{ github.sha }}" > latest-run.txt
+          git add . && git commit -q -m "Build log for run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:build-logs
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk mangal-sarthi.apk
