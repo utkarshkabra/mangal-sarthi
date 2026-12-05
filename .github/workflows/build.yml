@@ -1,0 +1,65 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish this build as a downloadable release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Prepare signing key
+        env:
+          KS: ${{ secrets.MS_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "MS_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key secret found. This APK is signed with a throwaway debug key and cannot update an installed app."
+          fi
+
+      - name: Build release APK
+        env:
+          MS_KEYSTORE_PASSWORD: ${{ secrets.MS_KEYSTORE_PASSWORD }}
+          MS_KEY_ALIAS: ${{ secrets.MS_KEY_ALIAS }}
+          MS_KEY_PASSWORD: ${{ secrets.MS_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace assembleRelease
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk mangal-sarthi.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangal-sarthi-apk
+          path: mangal-sarthi.apk
+
+      - name: Publish release
+        if: contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.1.${{ github.run_number }}" mangal-sarthi.apk \
+            --title "Mangal Sarthi 0.1.${{ github.run_number }}" \
+            --notes "Download mangal-sarthi.apk below and open it on your Android phone to install or update." \
+            --latest
