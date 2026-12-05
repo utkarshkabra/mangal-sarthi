@@ -75,7 +75,10 @@ object ReminderScheduler {
                     if (time != null) {
                         val start = LocalDateTime.of(day, time)
                         var movedAdded = false
-                        listOf(KIND_FIRST to o.remindFirstMin, KIND_SECOND to o.remindSecondMin).forEach { (kind, mins) ->
+                        listOf(
+                            KIND_FIRST to (d.remindFirstMin ?: o.remindFirstMin),
+                            KIND_SECOND to (d.remindSecondMin ?: o.remindSecondMin),
+                        ).forEach { (kind, mins) ->
                             if (mins <= 0) return@forEach
                             var fire = start.minusMinutes(mins.toLong())
                             var moved = false

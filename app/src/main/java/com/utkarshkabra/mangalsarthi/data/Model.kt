@@ -89,6 +89,9 @@ data class Duty(
     @SerialName("f") val family: String = "",
     @SerialName("no") val notes: String = "",
     @SerialName("u") val updatedAt: Long = 0,
+    /** This duty's own reminder times in minutes before (0 = off); null = the occasion's setting. */
+    @SerialName("r1") val remindFirstMin: Int? = null,
+    @SerialName("r2") val remindSecondMin: Int? = null,
 ) {
     fun startDate(): LocalDate? = Dates.parseDate(date)
     fun endDateOrStart(): LocalDate? = Dates.parseDate(endDate) ?: startDate()

@@ -64,6 +64,16 @@ import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.firstReminderShort
+import com.utkarshkabra.mangalsarthi.i18n.minutesText
+import com.utkarshkabra.mangalsarthi.i18n.reminderChoices
+import com.utkarshkabra.mangalsarthi.i18n.reminderFromOccasion
+import com.utkarshkabra.mangalsarthi.i18n.reminderLabel
+import com.utkarshkabra.mangalsarthi.i18n.reminderOwn
+import com.utkarshkabra.mangalsarthi.i18n.reminderSummary
+import com.utkarshkabra.mangalsarthi.i18n.reminderWhereHelp
+import com.utkarshkabra.mangalsarthi.i18n.secondReminderShort
+import com.utkarshkabra.mangalsarthi.i18n.useOccasionSetting
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
@@ -97,6 +107,9 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
     var venue by rememberSaveable(base.id) { mutableStateOf(base.venue) }
     var family by rememberSaveable(base.id) { mutableStateOf(base.family) }
     var notes by rememberSaveable(base.id) { mutableStateOf(base.notes) }
+    var r1 by rememberSaveable(base.id) { mutableStateOf(base.remindFirstMin) }
+    var r2 by rememberSaveable(base.id) { mutableStateOf(base.remindSecondMin) }
+    var editingReminders by remember { mutableStateOf(false) }
     val items = remember(base.id) { mutableStateListOf<String>().apply { addAll(base.items) } }
     val team = remember(base.id) { mutableStateListOf<String>().apply { addAll(base.personIds) } }
     var newItem by remember { mutableStateOf("") }
@@ -106,6 +119,7 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
     val current = base.copy(
         title = title.trim(), date = date, endDate = if (repeat) endDate else "", time = time,
         venue = venue.trim(), family = family, notes = notes.trim(), items = items.toList(), personIds = team.toList(),
+        remindFirstMin = r1, remindSecondMin = r2,
     )
     val changed = existing == null || current != existing.copy(updatedAt = current.updatedAt)
 
@@ -139,8 +153,8 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
                 }
                 if (repeat) DateField(s.repeatUntil, endDate) { endDate = it }
                 TimeField(s.time, time) { time = it }
-                if (time.isBlank() && event.time.isBlank()) {
-                    Text(s.dateOnlyReminder, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ReminderRow(o, r1, r2, hasTime = time.isNotBlank() || (event.time.isNotBlank() && !repeat), canEdit = true) {
+                    editingReminders = true
                 }
                 OutlinedTextField(venue, { venue = it }, label = { Text(s.venue + " " + s.optional) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (o.families.isNotEmpty()) {
@@ -152,6 +166,7 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
                 }
             } else {
                 ReadOnlyHeader(o, event, current)
+                ReminderRow(o, r1, r2, hasTime = current.localTime() != null || (current.endDate.isBlank() && event.localTime() != null), canEdit = false) {}
             }
 
             // Team
@@ -239,6 +254,15 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
         }
     }
 
+    if (editingReminders) {
+        ReminderDialog(
+            first = r1 ?: o.remindFirstMin,
+            second = r2 ?: o.remindSecondMin,
+            onDefault = { r1 = null; r2 = null; editingReminders = false },
+            onDone = { a, b -> r1 = a; r2 = b; editingReminders = false },
+            onDismiss = { editingReminders = false },
+        )
+    }
     if (picking) {
         PeoplePicker(o, team.toList(), onDone = { picked -> team.clear(); team.addAll(picked); picking = false }, onDismiss = { picking = false })
     }
@@ -247,6 +271,64 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
             Repo.deleteDuty(o.id, event.id, existing.id)
             nav.popBackStack()
         }, onDismiss = { confirmDelete = false })
+    }
+}
+
+/** When this duty's reminders come, and (for organisers) a button to change them for this duty only. */
+@Composable
+private fun ReminderRow(o: Occasion, r1: Int?, r2: Int?, hasTime: Boolean, canEdit: Boolean, onEdit: () -> Unit) {
+    val s = S
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("⏰ " + s.reminderLabel, style = MaterialTheme.typography.labelLarge)
+                if (hasTime) {
+                    Text(s.reminderSummary(r1 ?: o.remindFirstMin, r2 ?: o.remindSecondMin), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (r1 == null && r2 == null) s.reminderFromOccasion else s.reminderOwn,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(s.dateOnlyReminder, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (canEdit && hasTime) TextButton(onClick = onEdit) { Text(s.edit) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderDialog(first: Int, second: Int, onDefault: () -> Unit, onDone: (Int, Int) -> Unit, onDismiss: () -> Unit) {
+    val s = S
+    var a by remember { mutableStateOf(first) }
+    var b by remember { mutableStateOf(second) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.reminderLabel) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.firstReminderShort, style = MaterialTheme.typography.labelLarge)
+                ReminderChoices(a) { a = it }
+                Text(s.secondReminderShort, style = MaterialTheme.typography.labelLarge)
+                ReminderChoices(b) { b = it }
+                TextButton(onClick = onDefault) { Text(s.useOccasionSetting) }
+                Text(s.reminderWhereHelp, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(a, b) }) { Text(s.done) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderChoices(value: Int, set: (Int) -> Unit) {
+    val s = S
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (reminderChoices + value).distinct().sorted().forEach { m ->
+            FilterChip(selected = value == m, onClick = { set(m) }, label = { Text(s.minutesText(m)) })
+        }
     }
 }
 
