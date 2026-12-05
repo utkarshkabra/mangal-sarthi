@@ -1,0 +1,304 @@
+package com.utkarshkabra.mangalsarthi.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.utkarshkabra.mangalsarthi.data.Dates
+import com.utkarshkabra.mangalsarthi.data.Duty
+import com.utkarshkabra.mangalsarthi.data.Ids
+import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.Phones
+import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.i18n.Fmt
+import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.share.Messages
+import com.utkarshkabra.mangalsarthi.share.WhatsApp
+import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
+import com.utkarshkabra.mangalsarthi.ui.components.DateField
+import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
+import com.utkarshkabra.mangalsarthi.ui.components.Tag
+import com.utkarshkabra.mangalsarthi.ui.components.TimeField
+import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
+import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
+import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: String) {
+    val s = S
+    val context = LocalContext.current
+    val o = rememberOccasion(occId) ?: return
+    val event = o.events.firstOrNull { it.id == eventId } ?: return
+    val profile by Prefs.profile.collectAsState()
+    val canEdit = o.canEdit(profile.phone)
+    val existing = event.duties.firstOrNull { it.id == dutyId }
+    val newId = remember { Ids.new() }
+    val base = existing ?: Duty(id = newId, title = "", date = event.date.ifBlank { Dates.fmt(java.time.LocalDate.now()) })
+
+    var title by rememberSaveable(base.id) { mutableStateOf(base.title) }
+    var date by rememberSaveable(base.id) { mutableStateOf(base.date) }
+    var repeat by rememberSaveable(base.id) { mutableStateOf(base.endDate.isNotBlank()) }
+    var endDate by rememberSaveable(base.id) { mutableStateOf(base.endDate.ifBlank { base.date }) }
+    var time by rememberSaveable(base.id) { mutableStateOf(base.time) }
+    var venue by rememberSaveable(base.id) { mutableStateOf(base.venue) }
+    var family by rememberSaveable(base.id) { mutableStateOf(base.family) }
+    var notes by rememberSaveable(base.id) { mutableStateOf(base.notes) }
+    val items = remember(base.id) { mutableStateListOf<String>().apply { addAll(base.items) } }
+    val team = remember(base.id) { mutableStateListOf<String>().apply { addAll(base.personIds) } }
+    var newItem by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val current = base.copy(
+        title = title.trim(), date = date, endDate = if (repeat) endDate else "", time = time,
+        venue = venue.trim(), family = family, notes = notes.trim(), items = items.toList(), personIds = team.toList(),
+    )
+    val changed = existing == null || current != existing.copy(updatedAt = current.updatedAt)
+
+    Scaffold(
+        topBar = {
+            MsTopBar(
+                title = if (existing == null) s.newDuty else existing.title,
+                subtitle = if (event.general) o.name else event.name,
+                onBack = { nav.popBackStack() },
+                actions = {
+                    if (existing != null) IconButton(onClick = { WhatsApp.share(context, Messages.duty(o, event, existing, s)) }) {
+                        Icon(Icons.Default.Share, contentDescription = s.shareDuty)
+                    }
+                    if (canEdit && existing != null) IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = s.deleteDuty)
+                    }
+                },
+            )
+        },
+    ) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (canEdit) {
+                OutlinedTextField(title, { title = it }, label = { Text(s.dutyTitle) }, modifier = Modifier.fillMaxWidth())
+                DateField(s.date, date) { date = it; if (endDate < it) endDate = it }
+                Row(Modifier.fillMaxWidth().clickable { repeat = !repeat }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(repeat, { repeat = it })
+                    Text(s.repeatDaily, style = MaterialTheme.typography.bodyLarge)
+                }
+                if (repeat) DateField(s.repeatUntil, endDate) { endDate = it }
+                TimeField(s.time, time) { time = it }
+                if (time.isBlank() && event.time.isBlank()) {
+                    Text(s.dateOnlyReminder, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedTextField(venue, { venue = it }, label = { Text(s.venue + " " + s.optional) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (o.families.isNotEmpty()) {
+                    Text(s.familySide, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = family.isBlank(), onClick = { family = "" }, label = { Text(s.bothSides) })
+                        o.families.forEach { f -> FilterChip(selected = family == f, onClick = { family = f }, label = { Text(f) }) }
+                    }
+                }
+            } else {
+                ReadOnlyHeader(o, event, current)
+            }
+
+            // Team
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader(s.team + " (${team.size})", Modifier.weight(1f))
+                if (canEdit) OutlinedButton(onClick = { picking = true }) {
+                    Icon(Icons.Default.GroupAdd, contentDescription = null)
+                    Text(" " + s.assignPeople)
+                }
+            }
+            if (team.isEmpty()) Text(s.noOneAssigned, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            team.forEach { pid ->
+                val p = o.person(pid) ?: return@forEach
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            if (p.phone.isNotBlank()) Text(Phones.pretty(p.phone), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (p.phone.isNotBlank()) IconButton(onClick = { WhatsApp.call(context, p.phone) }) {
+                            Icon(Icons.Default.Call, contentDescription = s.call, tint = LeafGreen)
+                        }
+                        if (canEdit) IconButton(onClick = { team.remove(pid) }) {
+                            Icon(Icons.Default.Close, contentDescription = s.delete)
+                        }
+                    }
+                }
+            }
+
+            // Items
+            SectionHeader(s.itemsToArrange + if (items.isNotEmpty()) " (${items.size})" else "")
+            items.forEachIndexed { i, item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("• $item", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    if (canEdit) IconButton(onClick = { items.removeAt(i) }) { Icon(Icons.Default.Close, contentDescription = s.delete) }
+                }
+            }
+            if (canEdit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(newItem, { newItem = it }, label = { Text(s.addItem) }, singleLine = true, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        // Allow pasting several items separated by commas.
+                        newItem.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }.forEach { items.add(it) }
+                        newItem = ""
+                    }, enabled = newItem.isNotBlank()) { Icon(Icons.Default.Add, contentDescription = s.add) }
+                }
+                OutlinedTextField(notes, { notes = it }, label = { Text(s.notes) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                if (changed) {
+                    Button(
+                        onClick = {
+                            Repo.upsertDuty(o.id, event.id, current)
+                            nav.popBackStack()
+                        },
+                        enabled = title.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) { Text(s.save, style = MaterialTheme.typography.titleMedium) }
+                }
+            } else if (notes.isNotBlank()) {
+                Text("📝 $notes", style = MaterialTheme.typography.bodyLarge)
+            }
+
+            // Status to organiser
+            if (existing != null && o.organizerPhone.isNotBlank() && o.organizerPhone != profile.phone) {
+                HorizontalDivider()
+                SectionHeader(s.sendStatus)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(s.statusDone, s.statusOnWay, s.statusNeedHelp).forEach { st ->
+                        AssistChip(
+                            onClick = { WhatsApp.chat(context, o.organizerPhone, Messages.status(existing, st, s)) },
+                            label = { Text(st) },
+                        )
+                    }
+                }
+            }
+            if (existing != null) {
+                OutlinedButton(
+                    onClick = { WhatsApp.share(context, Messages.duty(o, event, existing, s)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Text(" " + s.shareDuty)
+                }
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    if (picking) {
+        PeoplePicker(o, team.toList(), onDone = { picked -> team.clear(); team.addAll(picked); picking = false }, onDismiss = { picking = false })
+    }
+    if (confirmDelete && existing != null) {
+        ConfirmDelete(existing.title, onConfirm = {
+            Repo.deleteDuty(o.id, event.id, existing.id)
+            nav.popBackStack()
+        }, onDismiss = { confirmDelete = false })
+    }
+}
+
+@Composable
+private fun ReadOnlyHeader(o: Occasion, event: com.utkarshkabra.mangalsarthi.data.Event, d: Duty) {
+    val s = S
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(d.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Maroon)
+        if (!event.general) Text("🎉 " + event.name, style = MaterialTheme.typography.bodyLarge)
+        Text("🕐 " + Fmt.dutyWhen(event, d, s), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+        val venue = d.venue.ifBlank { event.venue }
+        if (venue.isNotBlank()) Text("📍 $venue", style = MaterialTheme.typography.bodyLarge)
+        if (d.family.isNotBlank()) Tag(d.family)
+        Text(o.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PeoplePicker(o: Occasion, selected: List<String>, onDone: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val s = S
+    var query by remember { mutableStateOf("") }
+    val picked = remember { mutableStateListOf<String>().apply { addAll(selected) } }
+    val list = o.people
+        .filter { query.isBlank() || it.name.contains(query, true) || it.nameEn.contains(query, true) || it.phone.contains(query) }
+        .sortedWith(compareByDescending<com.utkarshkabra.mangalsarthi.data.Person> { it.id in selected }.thenBy { it.name })
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.assignPeople + " (${picked.size})") },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, placeholder = { Text(s.search) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                if (o.people.isEmpty()) Text(s.noPeople)
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(list, key = { it.id }) { p ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { if (p.id in picked) picked.remove(p.id) else picked.add(p.id) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = p.id in picked, onCheckedChange = { if (it) picked.add(p.id) else picked.remove(p.id) })
+                            Column {
+                                Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                                if (p.phone.isNotBlank()) Text(Phones.pretty(p.phone), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(picked.toList()) }) { Text(s.done) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    )
+}
