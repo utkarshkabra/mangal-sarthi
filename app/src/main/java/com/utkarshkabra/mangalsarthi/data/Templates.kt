@@ -86,19 +86,26 @@ object Templates {
                     TDuty("भोजन व्यवस्था एवं भगवान के भोग", "Meals and bhog for Bhagwan", dayFrom = -5, dayTo = 0),
                     TDuty("भवन संपूर्ण व्यवस्था", "Full venue arrangements", dayFrom = -3,
                         items = listOf("रूम किट", "बास्केट व पानी", "सफाई", "मीटर रीडिंग")),
-                    TDuty("होटल व्यवस्था", "Hotel arrangements", dayFrom = -2, family = 1),
-                    TDuty("रूम आवंटन व्यवस्था", "Room allocation", dayFrom = -2),
-                    TDuty("यातायात (वाहन) व्यवस्था", "Transport (vehicles)", dayFrom = -2),
-                    TDuty("टेंट, स्टेज, साउंड, डेकोरेशन व्यवस्था", "Tent, stage, sound and decoration", dayFrom = -2),
+                    TDuty("होटल व्यवस्था", "Hotel arrangements", dayFrom = -2, family = 1,
+                        items = listOf("रूम लिस्ट", "चाबियां", "रूम किट", "पानी बोतल")),
+                    TDuty("रूम आवंटन व्यवस्था", "Room allocation", dayFrom = -2,
+                        items = listOf("रूम लिस्ट (किसको कौन सा रूम)", "दरवाज़े पर नाम की पर्ची", "चाबियां")),
+                    TDuty("यातायात (वाहन) व्यवस्था", "Transport (vehicles)", dayFrom = -2,
+                        items = listOf("गाड़ियों की सूची", "ड्राइवर के नंबर", "स्टेशन / बस स्टैंड पिकअप लिस्ट")),
+                    TDuty("टेंट, स्टेज, साउंड, डेकोरेशन व्यवस्था", "Tent, stage, sound and decoration", dayFrom = -2,
+                        items = listOf("मंडप", "स्टेज", "साउंड सिस्टम", "लाइट", "कुर्सियां", "डेकोरेशन")),
                     TDuty("चाय व्यवस्था", "Tea", time = "06:00", dayFrom = -1, dayTo = 1,
                         items = listOf("चाय", "दूध", "कॉफी", "बिस्किट", "खारी")),
                     TDuty("अल्पाहार व्यवस्था", "Breakfast", time = "08:00", dayFrom = -1, dayTo = 1),
                     TDuty("भोजन व्यवस्था (दोपहर)", "Lunch", time = "12:30", dayFrom = -1, dayTo = 1),
                     TDuty("हाई-टी व्यवस्था", "High tea", time = "16:30", dayFrom = -1, dayTo = 1),
                     TDuty("भोजन व्यवस्था (शाम)", "Dinner", time = "19:00", dayFrom = -2, dayTo = 0),
-                    TDuty("पेरावणी (पेरावणी सामान)", "Peravani (gifts)", dayFrom = 0),
-                    TDuty("पुष्प एवं पुष्प हार व्यवस्था", "Flowers and garlands", dayFrom = -1),
-                    TDuty("साफा व्यवस्था (निकासी)", "Safa for nikasi", dayFrom = 0, family = 1),
+                    TDuty("पेरावणी (पेरावणी सामान)", "Peravani (gifts)", dayFrom = 0,
+                        items = listOf("पेरावणी सामान की सूची", "चौरंग", "गादी व कुर्सियां", "चाय पानी", "ढोली", "फोटोग्राफर")),
+                    TDuty("पुष्प एवं पुष्प हार व्यवस्था", "Flowers and garlands", dayFrom = -1,
+                        items = listOf("विनायक के पुष्प व हार", "कलश के पुष्प व माला", "सामेला के हार", "पाणिग्रहण के हार")),
+                    TDuty("साफा व्यवस्था (निकासी)", "Safa for nikasi", dayFrom = 0, family = 1,
+                        items = listOf("साफे (फेटा वाले से)", "साफा बांधने वाला", "दूल्हे का साफा व कलंगी")),
                     TDuty("रिमाइंडर व्यवस्था एवं संपूर्ण देखरेख", "Reminders and overall supervision", dayFrom = -10, dayTo = 0),
                 ),
             ),
@@ -132,7 +139,11 @@ object Templates {
             ),
             TEvent(
                 "कलश", "Kalash", day = -1, time = "09:30",
-                duties = listOf(TDuty("कलश व्यवस्था", "Kalash arrangements")),
+                duties = listOf(
+                    TDuty("कलश व्यवस्था", "Kalash arrangements",
+                        items = listOf("कलश (कुम्हार से)", "नारियल", "आम के पत्ते", "मोली", "कुंकुम", "पूजा थाली",
+                            "कलश के लिए माला", "दरी व पानी", "ढोली", "फोटोग्राफर")),
+                ),
             ),
             TEvent(
                 "मायरा", "Mayra", day = -1, time = "15:00",
@@ -140,17 +151,22 @@ object Templates {
                     TDuty("मायरा व्यवस्था (वधू पक्ष)", "Mayra arrangements (bride's side)", family = 0,
                         items = listOf(
                             "पूजा थाली", "गुड़ की भेली", "रवा 1.25 किलो", "चावल 1.25 किलो", "साड़ियां - ब्लाउज पीस",
-                            "मिठाई", "नारियल", "पाकीट", "चौरंग", "शरबत", "चांदी गिलास", "मिठाई कतली 32 पीस",
+                            "मिठाई", "नारियल", "पाकीट", "चौरंग", "स्वागत सामग्री", "शरबत", "चांदी गिलास", "मिठाई कतली 32 पीस",
                             "बिछायत", "गलीचा", "ड्राय फ्रूट्स", "आइसक्रीम", "पानी बोतल 200 मिली", "ड्राय फ्रूट्स पैकिंग",
                             "चौरंग 2, पाटा 2 आसन सहित", "ढोली", "फोटोग्राफर", "सफेद पेपर, लाल पेन, पेड",
                             "चावल व कुंकुम के लिए कटोरी",
                         )),
-                    TDuty("मायरा व्यवस्था (वर पक्ष)", "Mayra arrangements (groom's side)", family = 1),
+                    TDuty("मायरा व्यवस्था (वर पक्ष)", "Mayra arrangements (groom's side)", family = 1,
+                        items = listOf("पूजा थाली", "चौरंग", "पाटा आसन सहित", "गादी / बिछायत", "शरबत", "पानी बोतल",
+                            "ढोली", "फोटोग्राफर", "माइक व साउंड")),
                 ),
             ),
             TEvent(
                 "कार्निवल (स्टॉल, गेम्स)", "Carnival (stalls, games)", day = 0, time = "10:30",
-                duties = listOf(TDuty("स्टॉल व गेम्स लगवाना", "Set up stalls and games")),
+                duties = listOf(
+                    TDuty("स्टॉल व गेम्स लगवाना", "Set up stalls and games",
+                        items = listOf("स्टॉल", "गेम्स का सामान", "गेम्स के गिफ्ट", "साउंड सिस्टम", "एंकर", "पानी")),
+                ),
             ),
             TEvent(
                 "निकासी", "Nikasi", day = 0, time = "15:00",
@@ -174,7 +190,10 @@ object Templates {
             ),
             TEvent(
                 "स्वागत समारोह", "Reception", day = 0, time = "19:00",
-                duties = listOf(TDuty("बैठाकर भोजन व्यवस्था", "Seated dinner service")),
+                duties = listOf(
+                    TDuty("बैठाकर भोजन व्यवस्था", "Seated dinner service",
+                        items = listOf("25-30 लोगों की बैठक", "टेबल-कुर्सी", "पानी बोतल", "नैपकिन", "वरमाला")),
+                ),
             ),
             TEvent(
                 "तोरण", "Toran", day = 0, time = "18:00",
@@ -206,30 +225,32 @@ object Templates {
         events = listOf(
             TEvent("सगाई", "Engagement", day = -3, time = "18:00", duties = listOf(
                 TDuty("अंगूठी व थाल", "Rings and thaal", items = listOf("अंगूठी", "थाल", "मिठाई", "नारियल", "फल")),
-                TDuty("मेहमान स्वागत", "Welcome guests"),
+                TDuty("मेहमान स्वागत", "Welcome guests", items = listOf("कुंकुम तिलक", "गुलाब पुष्प", "पानी बोतल")),
             )),
             TEvent("हल्दी", "Haldi", day = -2, time = "10:00", duties = listOf(
                 TDuty("हल्दी सामग्री", "Haldi items", items = listOf("हल्दी", "बेसन", "दही", "गुलाब जल", "कटोरी", "पीला कपड़ा")),
             )),
             TEvent("मेहंदी", "Mehendi", day = -2, time = "16:00", duties = listOf(
-                TDuty("मेहंदी वाली व बैठक", "Mehendi artists and seating"),
+                TDuty("मेहंदी वाली व बैठक", "Mehendi artists and seating", items = listOf("मेहंदी कोन", "गादी व चादर", "पानी", "ढोल")),
             )),
             TEvent("संगीत", "Sangeet", day = -1, time = "19:00", duties = listOf(
-                TDuty("साउंड, DJ व स्टेज", "Sound, DJ and stage"),
+                TDuty("साउंड, DJ व स्टेज", "Sound, DJ and stage", items = listOf("साउंड सिस्टम", "स्टेज", "लाइट", "एंकर")),
                 TDuty("भोजन व्यवस्था", "Dinner"),
             )),
             TEvent("बारात", "Baraat", day = 0, time = "17:00", duties = listOf(
-                TDuty("घोड़ी, बैंड व साफा", "Ghodi, band and safa", family = 1),
+                TDuty("घोड़ी, बैंड व साफा", "Ghodi, band and safa", family = 1,
+                    items = listOf("घोड़ी", "बैंड", "साफे", "चना दाल (घोड़ी के लिए)")),
                 TDuty("बारात स्वागत", "Baraat welcome", family = 0, items = listOf("हार", "गुलाब पुष्प", "पानी बोतल", "आरती थाली")),
             )),
             TEvent("फेरे", "Phere", day = 0, time = "22:00", duties = listOf(
                 TDuty("मंडप व पूजा सामग्री", "Mandap and puja items", items = listOf("हवन सामग्री", "हवनकुंड", "घी", "चावल", "कलश", "आम के पत्ते")),
             )),
             TEvent("विदाई", "Vidaai", day = 1, time = "06:00", duties = listOf(
-                TDuty("विदाई की गाड़ी व सामान", "Vidaai car and luggage", family = 0),
+                TDuty("विदाई की गाड़ी व सामान", "Vidaai car and luggage", family = 0,
+                    items = listOf("सजी हुई गाड़ी", "नारियल", "चावल", "सामान की सूची")),
             )),
             TEvent("रिसेप्शन", "Reception", day = 2, time = "19:30", duties = listOf(
-                TDuty("स्टेज व स्वागत", "Stage and welcome"),
+                TDuty("स्टेज व स्वागत", "Stage and welcome", items = listOf("स्टेज", "बुके", "गिफ्ट टेबल", "फोटोग्राफर")),
                 TDuty("भोजन व्यवस्था", "Dinner"),
             )),
         ),
@@ -249,7 +270,7 @@ object Templates {
             )),
             TEvent("भोजन", "Lunch", day = 0, time = "12:30", duties = listOf(
                 TDuty("भोजन व्यवस्था", "Lunch arrangements"),
-                TDuty("मेहमान स्वागत", "Welcome guests"),
+                TDuty("मेहमान स्वागत", "Welcome guests", items = listOf("कुंकुम तिलक", "पानी बोतल")),
             )),
         ),
     )
