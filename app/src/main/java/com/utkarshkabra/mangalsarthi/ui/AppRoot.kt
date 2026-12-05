@@ -1,0 +1,172 @@
+package com.utkarshkabra.mangalsarthi.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.utkarshkabra.mangalsarthi.AppEvents
+import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.i18n.Langs
+import com.utkarshkabra.mangalsarthi.i18n.LocalStrings
+import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.share.PlanLink
+import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.CreateFromTemplateScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.DutyScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.EventScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.HomeScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.NewOccasionScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.OccasionScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.OccasionSettingsScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.OnboardingScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.PasteListScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.SettingsScreen
+import com.utkarshkabra.mangalsarthi.ui.theme.MangalTheme
+
+object Routes {
+    const val HOME = "home"
+    const val NEW = "new"
+    const val COPY = "copy"
+    const val SETTINGS = "settings"
+    fun create(tpl: String) = "create/$tpl"
+    fun occ(id: String) = "occ/$id"
+    fun occSettings(id: String) = "occSettings/$id"
+    fun event(occ: String, ev: String) = "event/$occ/$ev"
+    fun addEvent(occ: String) = "addEvent/$occ"
+    fun duty(occ: String, ev: String, duty: String) = "duty/$occ/$ev/$duty"
+    fun paste(occ: String) = "paste/$occ"
+}
+
+@Composable
+fun AppRoot() {
+    val profile by Prefs.profile.collectAsState()
+    val strings = Langs.of(profile.lang)
+    MangalTheme {
+        CompositionLocalProvider(LocalStrings provides strings) {
+            if (!profile.onboarded) {
+                OnboardingScreen()
+            } else {
+                MainNav()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainNav() {
+    val nav = rememberNavController()
+    val incoming by AppEvents.incomingText.collectAsState()
+    val openDuty by AppEvents.openDuty.collectAsState()
+
+    LaunchedEffect(openDuty) {
+        openDuty?.let {
+            nav.navigate(Routes.duty(it.occ, it.event, it.duty))
+            AppEvents.openDuty.value = null
+        }
+    }
+
+    if (incoming != null) {
+        ImportDialog(
+            text = incoming,
+            onOpen = { occId ->
+                AppEvents.incomingText.value = null
+                nav.navigate(Routes.occ(occId)) { launchSingleTop = true }
+            },
+            onDismiss = { AppEvents.incomingText.value = null },
+        )
+    }
+
+    NavHost(navController = nav, startDestination = Routes.HOME) {
+        composable(Routes.HOME) { HomeScreen(nav) }
+        composable(Routes.NEW) { NewOccasionScreen(nav) }
+        composable(Routes.COPY) { CopyOccasionScreen(nav) }
+        composable(Routes.SETTINGS) { SettingsScreen(nav) }
+        composable("create/{tpl}") { CreateFromTemplateScreen(nav, it.arguments?.getString("tpl") ?: "blank") }
+        composable("occ/{id}") { OccasionScreen(nav, it.arguments?.getString("id") ?: "") }
+        composable("occSettings/{id}") { OccasionSettingsScreen(nav, it.arguments?.getString("id") ?: "") }
+        composable("event/{occ}/{ev}") {
+            EventScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "")
+        }
+        composable("addEvent/{occ}") { AddEventScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("duty/{occ}/{ev}/{duty}") {
+            DutyScreen(
+                nav,
+                it.arguments?.getString("occ") ?: "",
+                it.arguments?.getString("ev") ?: "",
+                it.arguments?.getString("duty") ?: "",
+            )
+        }
+        composable("paste/{occ}") { PasteListScreen(nav, it.arguments?.getString("occ") ?: "") }
+    }
+}
+
+/** Shown when a plan link arrives from WhatsApp, the browser or a share. */
+@Composable
+fun ImportDialog(text: String?, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    val s = S
+    val profile by Prefs.profile.collectAsState()
+    val plan: Occasion? = remember(text) { PlanLink.findIn(text) }
+    var result by remember(text) { mutableStateOf<PlanLink.ImportResult?>(null) }
+
+    LaunchedEffect(plan) {
+        if (plan != null && result == null) result = PlanLink.save(plan)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (plan == null) s.importTitle else plan.name, fontWeight = FontWeight.SemiBold) },
+        text = {
+            if (plan == null) {
+                Text(s.importInvalid)
+            } else {
+                val me = plan.personByPhone(profile.phone)
+                val myCount = if (me == null) 0 else plan.allDuties().count { me.id in it.second.personIds }
+                Column {
+                    Text(
+                        when (result) {
+                            PlanLink.ImportResult.NEW -> s.importNew
+                            PlanLink.ImportResult.UPDATED -> s.importUpdated
+                            PlanLink.ImportResult.SAME_OR_OLDER -> s.importSame
+                            null -> ""
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(s.importSummary(plan.events.size, plan.allDuties().size))
+                    if (plan.organizerName.isNotBlank()) Text(s.organiser(plan.organizerName))
+                    Text(s.planVersion(plan.version))
+                    Spacer(Modifier.height(8.dp))
+                    if (me == null && plan.organizerPhone != profile.phone) {
+                        Text(s.notInPlan, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text(s.yourDutiesInPlan(myCount), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (plan != null) TextButton(onClick = { onOpen(plan.id) }) { Text(s.open) }
+            else TextButton(onClick = onDismiss) { Text(s.ok) }
+        },
+        dismissButton = { if (plan != null) TextButton(onClick = onDismiss) { Text(s.close) } },
+    )
+}
