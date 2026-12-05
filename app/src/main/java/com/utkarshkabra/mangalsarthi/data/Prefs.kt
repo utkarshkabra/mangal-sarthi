@@ -1,0 +1,56 @@
+package com.utkarshkabra.mangalsarthi.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Profile(
+    val name: String = "",
+    val phone: String = "",
+    val lang: String = "hi",
+    val onboarded: Boolean = false,
+    /** Organisers and collaborators can choose to get reminders for every duty, not just their own. */
+    val remindAll: Boolean = true,
+)
+
+object Prefs {
+    private lateinit var sp: SharedPreferences
+    private val _profile = MutableStateFlow(Profile())
+    val profile: StateFlow<Profile> = _profile.asStateFlow()
+
+    fun init(context: Context) {
+        sp = context.applicationContext.getSharedPreferences("profile", Context.MODE_PRIVATE)
+        _profile.value = Profile(
+            name = sp.getString("name", "") ?: "",
+            phone = sp.getString("phone", "") ?: "",
+            lang = sp.getString("lang", "hi") ?: "hi",
+            onboarded = sp.getBoolean("onboarded", false),
+            remindAll = sp.getBoolean("remindAll", true),
+        )
+    }
+
+    fun save(p: Profile) {
+        sp.edit()
+            .putString("name", p.name)
+            .putString("phone", p.phone)
+            .putString("lang", p.lang)
+            .putBoolean("onboarded", p.onboarded)
+            .putBoolean("remindAll", p.remindAll)
+            .apply()
+        _profile.value = p
+    }
+
+    var scheduledCodes: Set<String>
+        get() = sp.getStringSet("scheduled", emptySet()) ?: emptySet()
+        set(v) { sp.edit().putStringSet("scheduled", v).apply() }
+
+    var setupGuideSeen: Boolean
+        get() = sp.getBoolean("setupGuideSeen", false)
+        set(v) { sp.edit().putBoolean("setupGuideSeen", v).apply() }
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }
+}

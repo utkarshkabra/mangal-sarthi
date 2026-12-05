@@ -1,0 +1,160 @@
+package com.utkarshkabra.mangalsarthi.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlin.random.Random
+
+/*
+ * Occasion (a wedding, griha pravesh...) -> Events (Vinayak, Mayra, Phere...) -> Duties.
+ * Short JSON names keep the WhatsApp share link small.
+ */
+
+object Role {
+    const val KARYAKARTA = 0
+    const val COLLABORATOR = 1
+    const val ORGANIZER = 2
+}
+
+@Serializable
+data class Occasion(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    @SerialName("h") val host: String = "",
+    @SerialName("o") val organizerPhone: String = "",
+    @SerialName("on") val organizerName: String = "",
+    @SerialName("v") val version: Int = 1,
+    @SerialName("u") val updatedAt: Long = 0,
+    @SerialName("e") val events: List<Event> = emptyList(),
+    @SerialName("p") val people: List<Person> = emptyList(),
+    @SerialName("vd") val vendors: List<Vendor> = emptyList(),
+    @SerialName("fs") val families: List<String> = emptyList(),
+    @SerialName("x") val deleted: List<String> = emptyList(),
+    @SerialName("r1") val remindFirstMin: Int = 120,
+    @SerialName("r2") val remindSecondMin: Int = 60,
+) {
+    fun person(id: String): Person? = people.firstOrNull { it.id == id }
+
+    fun personByPhone(phone: String): Person? =
+        if (phone.isBlank()) null else people.firstOrNull { it.phone == phone }
+
+    fun roleOf(phone: String): Int {
+        if (phone.isNotBlank() && phone == organizerPhone) return Role.ORGANIZER
+        return personByPhone(phone)?.role ?: -1
+    }
+
+    fun canEdit(phone: String): Boolean = organizerPhone.isBlank() || roleOf(phone) >= Role.COLLABORATOR
+
+    /** First and last date across all events and duties, for display. */
+    fun dateRange(): Pair<LocalDate, LocalDate>? {
+        val dates = events.flatMap { e ->
+            listOfNotNull(e.localDate()) + e.duties.flatMap { d -> listOfNotNull(d.startDate(), d.endDateOrStart()) }
+        }
+        if (dates.isEmpty()) return null
+        return dates.min() to dates.max()
+    }
+
+    fun allDuties(): List<Pair<Event, Duty>> = events.flatMap { e -> e.duties.map { e to it } }
+}
+
+@Serializable
+data class Event(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    @SerialName("d") val date: String = "",
+    @SerialName("t") val time: String = "",
+    @SerialName("l") val venue: String = "",
+    @SerialName("no") val notes: String = "",
+    @SerialName("g") val general: Boolean = false,
+    @SerialName("u") val updatedAt: Long = 0,
+    @SerialName("k") val duties: List<Duty> = emptyList(),
+) {
+    fun localDate(): LocalDate? = Dates.parseDate(date)
+    fun localTime(): LocalTime? = Dates.parseTime(time)
+}
+
+@Serializable
+data class Duty(
+    @SerialName("i") val id: String,
+    @SerialName("n") val title: String,
+    @SerialName("d") val date: String = "",
+    /** If set, the duty repeats every day from [date] to [endDate]. */
+    @SerialName("d2") val endDate: String = "",
+    @SerialName("t") val time: String = "",
+    @SerialName("l") val venue: String = "",
+    @SerialName("it") val items: List<String> = emptyList(),
+    @SerialName("p") val personIds: List<String> = emptyList(),
+    @SerialName("f") val family: String = "",
+    @SerialName("no") val notes: String = "",
+    @SerialName("u") val updatedAt: Long = 0,
+) {
+    fun startDate(): LocalDate? = Dates.parseDate(date)
+    fun endDateOrStart(): LocalDate? = Dates.parseDate(endDate) ?: startDate()
+    fun localTime(): LocalTime? = Dates.parseTime(time)
+
+    /** Every day this duty happens on. */
+    fun days(): List<LocalDate> {
+        val s = startDate() ?: return emptyList()
+        val e = endDateOrStart() ?: s
+        if (e.isBefore(s)) return listOf(s)
+        val out = ArrayList<LocalDate>()
+        var d = s
+        while (!d.isAfter(e) && out.size < 60) { out += d; d = d.plusDays(1) }
+        return out
+    }
+}
+
+@Serializable
+data class Person(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    @SerialName("ne") val nameEn: String = "",
+    @SerialName("m") val phone: String = "",
+    @SerialName("r") val role: Int = Role.KARYAKARTA,
+    @SerialName("u") val updatedAt: Long = 0,
+)
+
+@Serializable
+data class Vendor(
+    @SerialName("i") val id: String,
+    @SerialName("c") val category: String,
+    @SerialName("n") val name: String = "",
+    @SerialName("m") val phone: String = "",
+    @SerialName("u") val updatedAt: Long = 0,
+)
+
+object Ids {
+    private const val CHARS = "abcdefghijkmnpqrstuvwxyz23456789"
+    fun new(): String = (1..8).map { CHARS[Random.nextInt(CHARS.length)] }.joinToString("")
+}
+
+object Dates {
+    private val ISO = DateTimeFormatter.ISO_LOCAL_DATE
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun parseDate(s: String): LocalDate? = if (s.isBlank()) null else runCatching { LocalDate.parse(s, ISO) }.getOrNull()
+    fun parseTime(s: String): LocalTime? = if (s.isBlank()) null else runCatching { LocalTime.parse(s, TIME) }.getOrNull()
+    fun fmt(d: LocalDate): String = d.format(ISO)
+    fun fmt(t: LocalTime): String = t.format(TIME)
+
+    fun shift(s: String, days: Long): String = parseDate(s)?.plusDays(days)?.let { fmt(it) } ?: s
+}
+
+object Phones {
+    /** Keeps the last 10 digits of an Indian mobile number: +91 98220 12345 -> 9822012345. */
+    fun normalize(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return when {
+            digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
+            digits.length == 11 && digits.startsWith("0") -> digits.substring(1)
+            digits.length > 10 -> digits.takeLast(10)
+            else -> digits
+        }
+    }
+
+    fun isValid(p: String): Boolean = p.length == 10 && p[0] in "6789"
+
+    fun pretty(p: String): String = if (p.length == 10) "${p.substring(0, 5)} ${p.substring(5)}" else p
+}
