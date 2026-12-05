@@ -17,6 +17,7 @@ data class TDuty(
     val items: List<String> = emptyList(),
     /** 0 = bride's side, 1 = groom's side, -1 = both */
     val family: Int = -1,
+    val notes: String = "",
 )
 
 data class TEvent(
@@ -213,6 +214,220 @@ object Templates {
         ),
     )
 
+    /*
+     * Ladki / ladke ki shaadi: Marwari / Maheshwari programme lists with samagri, from the family's printed lists.
+     * Times and days are only a starting point; the organiser sets the real ones.
+     */
+    private fun items(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private val mungHath = TEvent(
+        "मूंग हाथ", "Mung haath", day = -8, time = "07:00",
+        duties = listOf(TDuty("मूंग बिखेरना", "Mung bikherna",
+            items = items("मूंग, मांगलिक, कुंकुम, चावल, मोली, थालियां, दरियां, मांगलिक बटी 250 ग्राम की, पेय पदार्थ"))),
+    )
+
+    private val kunkumChhantna = TEvent(
+        "कुंकुम छांटणा", "Kunkum chhantna", day = -8, time = "11:00",
+        duties = listOf(TDuty("कुंकुम छांटणा सामग्री", "Kunkum chhantna items",
+            items = items(
+                "मांगलिक, कुंकुम, चावल, मोली, अगरबत्ती, पूजा सुपारी 11, मूंग, नारियल, पीला चावल, पिसी हुई हल्दी, " +
+                    "घी का दीपक, रूई, घी, माचिस, साबुत धनिया, पीला चावल के लिए सफेद वस्त्र, पेड, बालपेन, " +
+                    "विवाह की पत्रिका, छांटणा का पाना, चौरंग 1, पाटा 2, लालटेन गोला, आसन 2, दरियां बिछाने की, " +
+                    "आटे का सातफल, लाल वस्त्र, गोटो, गलीचा 1, ऋतुफल, पान पत्ता 21, फूलमाला 1, पुष्प छुट्टा, दूब, बर्फ, " +
+                    "लोटा 2, थाली 4, कलश, बाटकी 4+4, पानी कंटर, ट्रे"
+            ),
+            notes = "महाराज, नाई और ढोली को कहना")),
+    )
+
+    private val ghritpan = TEvent(
+        "घृतपान", "Ghritpan", day = -1, time = "06:30",
+        duties = listOf(TDuty("घृतपान सामग्री", "Ghritpan items",
+            items = items("मांगलिक, कुंकुम, चावल, मोली, घी, पतासा, कटोरी, चौरंग, मिट्टी का कलश, काली मिर्च"))),
+    )
+
+    private val vinayak = TEvent(
+        "विनायकजी स्थापना", "Vinayak-ji sthapana", day = -1, time = "07:15",
+        duties = listOf(TDuty("विनायकजी सामग्री", "Vinayak-ji items",
+            items = items(
+                "मांगलिक, कुंकुम, मोली, चावल 1 किलो, घी, रूई, माचिस, काकन डोरा, राखियां, नारियल 2, राई, नमक, मूंग, " +
+                    "साबुत धनिया, खोपरा वाटी 3, पापड़, हल्दी गांठ, खाजा, गेहूं 1 किलो, तणी के लिए दीया बड़ा 1, छोटा दीया, " +
+                    "पूजा सुपारी 41, जनेऊ जोड़ा, लाल वस्त्र, सफेद वस्त्र, साबुत बादाम 31, पीठी, मेहंदी, लापसी, नेतो, " +
+                    "चांदी की चूड़ी, पिसी हुई हल्दी, गुलाल, सिंदूर, अगरबत्ती, दीपक 5, पीली सरसों, तांबे का कलश, " +
+                    "पंच मेवा 250 ग्राम, खारक 31, पतासा, लौंग, इलायची, प्रसाद पेड़ा ½ किलो, तणी के लिए छड़ा, पाटा 2, " +
+                    "छुट्टा रुपया, थाली 2, बाटकी 8, कलश 2, ऋतुफल 7, पान पत्ता 31, पुष्प, दूब, मांगलिक बटी 250 ग्राम की"
+            ),
+            notes = "कुम्हार को विनायक के लिए बुलाना। महाराज और ढोली को कहना, नाई को छड़ा के लिए कहना।")),
+    )
+
+    private val sangeet = TEvent(
+        "संगीत संध्या", "Sangeet sandhya", day = -1, time = "19:00",
+        duties = listOf(TDuty("संगीत संध्या व्यवस्था", "Sangeet arrangements",
+            items = items("स्टेज व्यवस्था, सोफा/कुर्सी बींदराजा की, माइक, लाइटिंग, टेप रिकॉर्डर + टेप"))),
+    )
+
+    private val chak = TEvent(
+        "चाक मूंगधणा", "Chak mungdhana", day = -1, time = "09:30",
+        duties = listOf(TDuty("चाक मूंगधणा सामग्री", "Chak mungdhana items",
+            items = items(
+                "पूजा की थाली, कुम्हार को 2 सीधा निकालना, चाक ओढ़ाने के लिए पीस, कलश में डालने के लिए लिफाफा, " +
+                    "लेडीज के लिए माला, कलश के लिए माला, मांगलिक बटी 500 ग्राम, मेहंदी मोली पैकिंग"
+            ))),
+    )
+
+    private val battisi = TEvent(
+        "बत्तीसी", "Battisi", day = -5, time = "11:00",
+        duties = listOf(TDuty("बत्तीसी सामग्री", "Battisi items",
+            items = items("रवा का धामा, गुड़ की भेली, 32 रुपया, भाई और बाकी को देने के लिए लिफाफा, भाभियों को साड़ियां, नारियल"))),
+    )
+
+    private val mayra = TEvent(
+        "मायरा", "Mayra", day = -1, time = "15:00",
+        duties = listOf(
+            TDuty("सामालेणा सामग्री", "Samalena items",
+                items = items(
+                    "पूजा की थाली, शरबत का लोटा (लाल वस्त्र से बांधकर), नेतो, चांदी की हंसली, भाभी की साड़ी, " +
+                        "बाकी के लिए ब्लाउज पीस, रोकड़ का लिफाफा, चांदी का गिलास, सफेद पाना, लाल बालपेन, पेड, " +
+                        "चौरंग 2, चौरंग पर आसन 2"
+                )),
+            TDuty("मायरा व्यवस्था", "Mayra arrangements",
+                items = items("मांगलिक, पूजा की थाली, बिछायत, चौरंग, बाटकियां, थाली 4, पेय पदार्थ, पानी")),
+        ),
+    )
+
+    private val guestRooms = TEvent(
+        "मेहमानों के ठहरने की व्यवस्था", "Guest stay", day = -2, general = true,
+        duties = listOf(TDuty("मेहमानों के कमरों की सामग्री", "Guest room items", dayFrom = -2,
+            items = items(
+                "तेल, कांच, कंघी, नहाने का साबुन, कपड़े का साबुन, हाथ धोने का साबुन, दंतमंजन, टूथपेस्ट, ताला, " +
+                    "शैम्पू पाउच, पाउडर, क्रीम, ताश, नैपकिन"
+            ))),
+    )
+
+    val ladkiWedding = Template(
+        id = "ladki_wedding",
+        hi = "लड़की की शादी (वधू पक्ष)",
+        en = "Daughter's wedding (bride's side)",
+        descHi = "मूंग हाथ, कुंकुम छांटणा, घृतपान, विनायकजी, संगीत, चाक, मायरा, सामेला, तोरण, फेरा, पेरावणी — पूरी सामग्री के साथ",
+        descEn = "Mung haath to peravani, with the full samagri for each programme",
+        familiesHi = listOf("वधू पक्ष", "वर पक्ष"),
+        familiesEn = listOf("Bride's side", "Groom's side"),
+        vendors = weddingVendors,
+        events = listOf(
+            mungHath, kunkumChhantna, battisi, ghritpan, vinayak, chak, mayra, sangeet,
+            TEvent(
+                "सामेला", "Samela", day = 0, time = "10:00",
+                duties = listOf(TDuty("सामेला सामग्री", "Samela items",
+                    items = items(
+                        "पूजा की थाली, तांबे की परात, दूध, श्रीफल, नैपकिन, बींदराजा के कपड़े, हार व पुष्पगुच्छ, " +
+                            "नगदी रुपया, खोल का सामान, ठंडाई का सामान, हरियाली (दूर्वा)"
+                    ),
+                    notes = "बरना में ब्याही मिलनी होती है।")),
+            ),
+            TEvent(
+                "तोरण", "Toran", day = 0, time = "11:00",
+                duties = listOf(TDuty("तोरण सामग्री", "Toran items",
+                    items = items(
+                        "तोरण, तलवार, नीम की डाली, मिट्टी का कलश, पूजा की थाली, थाली के रोकड़ रुपये, कांच, काजल की डिब्बी, " +
+                            "घोड़ी का कपड़ा, कंघा, छड़ (चांदी की चूड़ी), नेतो बांधा हुआ दही, कुंकुम, चावल, मांगलिक, मोली, मेहंदी"
+                    ),
+                    notes = "चने की दाल सुबह ही भिगो दें।")),
+            ),
+            TEvent(
+                "फेरा (चंवरी)", "Phera (chanwari)", day = 0, time = "22:00",
+                duties = listOf(TDuty("फेरे की सामग्री", "Phera items",
+                    items = items(
+                        "श्रीफल 5, गेहूं 1 किलो, लाल वस्त्र, तांबे का लोटा, मांगलिक, चावल 2 किलो, सफेद वस्त्र, भगोना, " +
+                            "सुपारी 51, थांब, खूंटियां, कच्चा सूत, हवन पुड़ा, बादाम 31, मूंग, धनिया, सूपड़ा, लाई, कपूर, रूई, " +
+                            "खारक 21, अगरबत्ती, शुद्ध घी 1 किलो, कच्चा दूध, मोली, हल्दी, काली मिट्टी, गोबर, गौमूत्र, " +
+                            "मगद का लड्डू, मेहंदी, सिंदूर, ईंटें 5-7, हरियाली पान, खाजा 11, पाटा, खोपरा गिट, पत्तल, दोना, " +
+                            "पंचामृत, सरवा, लौंग, इलायची, छाणा, तिल व जौ, पताशा, खेजड़ी का पत्ता, पीपल की समिधा, पीली राई, " +
+                            "आम व बड़ की समिधा, रंगोली"
+                    ))),
+            ),
+            TEvent(
+                "पेरावणी", "Peravani", day = 1, time = "06:00",
+                duties = listOf(TDuty("पेरावणी सामग्री", "Peravani items",
+                    items = items(
+                        "दूल्हे के कपड़े, दुल्हन को ओढ़ाने की साड़ी, चौरंग, शॉल, श्रीफल, खसेल में मिठाई, रुपये का हार, " +
+                            "मेकअप सामान, पीला की साड़ी, पेचा, बाहुली, पेहरावणी के बेस, रंग, छापा की थाली"
+                    ),
+                    notes = "पेरावणी के बाद भट्टी का दस्तूर, राणी का दस्तूर व मांडा बरसावे।")),
+            ),
+            guestRooms,
+        ),
+    )
+
+    val ladkaWedding = Template(
+        id = "ladka_wedding",
+        hi = "लड़के की शादी (वर पक्ष)",
+        en = "Son's wedding (groom's side)",
+        descHi = "मूंग हाथ, घोड़ी बन्ना, बत्तीसी, विनायकजी, तिलक, संगीत, चाक, मायरा, निकासी, सामेला, बारात का सामान — पूरी सामग्री के साथ",
+        descEn = "Mung haath to nikasi and samela, with the full samagri and what to take in the baraat",
+        familiesHi = listOf("वर पक्ष", "वधू पक्ष"),
+        familiesEn = listOf("Groom's side", "Bride's side"),
+        vendors = weddingVendors,
+        events = listOf(
+            mungHath, kunkumChhantna, battisi,
+            TEvent(
+                "घोड़ी बन्ना", "Ghodi banna", day = -2, time = "16:00",
+                duties = listOf(TDuty("घोड़ी बन्ना व्यवस्था", "Ghodi banna arrangements",
+                    items = items("दरियां, बिछाने के लिए सफेद चादर (संभव हो तो), पानी कंटर, गिलास, पानी केन"))),
+            ),
+            TEvent(
+                "तिलक + साड़ी प्रोग्राम", "Tilak and saree programme", day = -2, time = "11:00",
+                duties = listOf(TDuty("तिलक + साड़ी सामग्री", "Tilak and saree items",
+                    items = items(
+                        "देवी-देवता की साड़ियां 14, वेश 1 (कुल 15), पेटीकोट पैकिंग, मेकअप सामान पैकिंग, " +
+                            "ड्रेस का कपड़ा लेडीज 2 पीस, पैंट-शर्ट 1, लड़के या लड़की की ड्रेस 1, छोल का सामान, रोकड़ रुपया, " +
+                            "मेहंदी मोली पैकिंग, पायजेब जोड़ी, सोने की रकम, तिलक के समय नैपकिन बड़े 2, चौरंग 2, आसन 2, " +
+                            "गलीचा (भवन में बिछायत के लिए), देवी-देवता का तिलक छांटणा पाना, पूजा की थाली, दीपक, कांच का गोला, " +
+                            "आटे का फल, कलश, फ्रूट पैकिंग, 5 किलो मिठाई (लड्डू), पुष्पहार बड़े 2, पुष्प गुच्छ 2, पुष्प छुट्टा, " +
+                            "दूब, आइसक्रीम, पेपर नैपकिन"
+                    ),
+                    notes = "पंडितजी, नाई और ढोली को बुलाना")),
+            ),
+            ghritpan, vinayak, chak, mayra, sangeet,
+            TEvent(
+                "निकासी", "Nikasi", day = 0, time = "08:30",
+                duties = listOf(
+                    TDuty("निकासी सामग्री", "Nikasi items",
+                        items = items(
+                            "पूजा की थाली, घोड़ी के लिए भीगी दाल, घोड़ी का गहना, लिफाफे 101/- 51/- 21/-, पेय पदार्थ और उसका सामान, " +
+                                "लगाम पकड़ाई के लिफाफे"
+                        ),
+                        notes = "निकासी के बाद दूल्हेराजा के ठहरने की व्यवस्था।"),
+                    TDuty("बरी की पेटी (बारात में साथ)", "Bari ki peti (goes with the baraat)",
+                        items = items(
+                            "मांगलिक, 2.5 वेश, फेरफटा की साड़ी, सावन चप्पल, सोने की रकम, छींक, बिछुड़ा, पायजेब, सटको, " +
+                                "चांदी की डिब्बी 4, चांदी की अंगूठी, मिश्री की सज्जा, तणी की साड़ी, चप्पल जोड़ी"
+                        )),
+                    TDuty("मांडा बरसाने का सामान (बारात में साथ)", "For manda barsana (goes with the baraat)",
+                        items = items(
+                            "छुट्टा रुपया चिल्लर, ड्राई फ्रूट, पताशा, फूल पताशा, छोल का सामान, सौंफ-सुपारी, सामेला के लिए स्प्रे, " +
+                                "गिफ्ट पैकेट, सफेद पाना, लाल बालपेन"
+                        )),
+                    TDuty("बादरवाल (बारात में साथ)", "Badarwal (goes with the baraat)",
+                        items = items("साड़ी हल्की-भारी 2, तनी ताई, टोपी, बीटी 1, साले की पेरावणी ड्रेस")),
+                ),
+            ),
+            TEvent(
+                "सामेला", "Samela", day = 0, time = "10:00",
+                duties = listOf(TDuty("सामेला सामग्री", "Samela items",
+                    items = items(
+                        "पूजा की थाली, तांबे की परात, दूध, श्रीफल, नैपकिन, बींदराजा के कपड़े, हार व पुष्पगुच्छ, " +
+                            "नगदी रुपया, खोल का सामान, ठंडाई का सामान"
+                    ),
+                    notes = "बरना में ब्याही मिलनी होती है।")),
+            ),
+            TEvent(
+                "वधू का सामा (बहू स्वागत)", "Welcoming the bride (sama)", day = 1, time = "08:00",
+                duties = listOf(TDuty("वधू सामा लेवे तब की सामग्री", "Items when the bride is welcomed",
+                    items = items("कांसे की बाटकी, थालियां 6, खाजा, सुपारी, बादाम, खारक, थालियों के नीचे मांडणा, बार रुकाई पाकिट"))),
+            ),
+            guestRooms,
+        ),
+    )
+
     val simpleWedding = Template(
         id = "simple_wedding",
         hi = "सामान्य विवाह",
@@ -292,7 +507,7 @@ object Templates {
 
     val blank = Template("blank", "खाली प्लान", "Blank plan", "खुद से कार्यक्रम जोड़ें", "Add your own events", emptyList())
 
-    val all = listOf(marwariWedding, simpleWedding, grihaPravesh, satyanarayan, blank)
+    val all = listOf(ladkiWedding, ladkaWedding, marwariWedding, simpleWedding, grihaPravesh, satyanarayan, blank)
 
     /** Every event from every template, for "Add event from list". */
     val eventLibrary: List<TEvent> = all.flatMap { it.events }.filter { !it.general }.distinctBy { it.hi }
@@ -320,6 +535,7 @@ object Templates {
                     endDate = to?.let { Dates.fmt(it) } ?: "",
                     time = td.time,
                     items = td.items,
+                    notes = td.notes,
                     family = families.getOrNull(td.family) ?: "",
                     updatedAt = now,
                 )
