@@ -37,6 +37,26 @@ object PlanLink {
 
     fun link(o: Occasion): String = PAGE + "#" + encode(o)
 
+    /** Marker for plans sent as plain text: "MS-PLAN:1.xxxx". */
+    const val MARKER = "MS-PLAN:"
+
+    /** WhatsApp reliably makes links clickable only up to about this length. */
+    private const val MAX_LINK = 1800
+
+    /**
+     * What to put in a WhatsApp message so the plan arrives whole: a tappable link for small plans,
+     * or copy instructions plus the plan as plain text for big ones.
+     */
+    fun forMessage(o: Occasion, copyHelp: String): String {
+        val data = encode(o)
+        val url = PAGE + "#" + data
+        return if (url.length <= MAX_LINK) url else "$copyHelp\n\n$MARKER$data"
+    }
+
+    /** True if the text seems to carry a plan, even a broken one. */
+    fun looksLikePlan(text: String?): Boolean =
+        text != null && (text.contains("mangal-sarthi/p/") || text.contains("mangalsarthi://import") || text.contains(MARKER))
+
     fun decode(data: String): Occasion? = runCatching {
         val payload = data.substringAfter('.', data)
         val bytes = Base64.getUrlDecoder().decode(payload)
@@ -57,6 +77,7 @@ object PlanLink {
     private val patterns = listOf(
         Regex("""mangal-sarthi/p/?#([A-Za-z0-9_\-.]+)"""),
         Regex("""mangalsarthi://import\?d=([A-Za-z0-9_\-.]+)"""),
+        Regex("""MS-PLAN:\s*([A-Za-z0-9_\-.]+)"""),
     )
 
     /** Finds a plan inside any text: a full WhatsApp message, the link alone, or the app link. */
