@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Diya silhouette for the status bar (must be single colour). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2 C14,5 15,7 15,9 C15,10.7 13.7,12 12,12 C10.3,12 9,10.7 9,9 C9,7 10,5 12,2 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,13 L21,13 C20.3,17.5 16.5,21 12,21 C7.5,21 3.7,17.5 3,13 Z" />
+</vector>
