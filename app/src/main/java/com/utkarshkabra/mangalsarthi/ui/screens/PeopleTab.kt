@@ -1,0 +1,289 @@
+package com.utkarshkabra.mangalsarthi.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.utkarshkabra.mangalsarthi.data.Ids
+import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.Person
+import com.utkarshkabra.mangalsarthi.data.Phones
+import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.data.Role
+import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.allowContacts
+import com.utkarshkabra.mangalsarthi.i18n.contactsPermissionHelp
+import com.utkarshkabra.mangalsarthi.i18n.noNumber
+import com.utkarshkabra.mangalsarthi.i18n.numberFromContacts
+import com.utkarshkabra.mangalsarthi.i18n.peopleAdded
+import com.utkarshkabra.mangalsarthi.i18n.pickContacts
+import com.utkarshkabra.mangalsarthi.i18n.pickOneInstead
+import com.utkarshkabra.mangalsarthi.i18n.withoutNumber
+import com.utkarshkabra.mangalsarthi.share.Messages
+import com.utkarshkabra.mangalsarthi.share.WhatsApp
+import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
+import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
+import com.utkarshkabra.mangalsarthi.ui.components.Tag
+import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
+
+@Composable
+fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
+    val s = S
+    val context = LocalContext.current
+    var editing by remember { mutableStateOf<Person?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var onlyNoNumber by rememberSaveable { mutableStateOf(false) }
+    var askContacts by remember { mutableStateOf(false) }
+    var pickingMany by remember { mutableStateOf(false) }
+
+    val pickOne = rememberSystemContactPicker { c ->
+        editing = o.personByPhone(c.phone) ?: Person(Ids.new(), c.name, phone = c.phone)
+    }
+    // If contacts are not allowed, picking one at a time still works without the permission.
+    val permissionLauncher = rememberContactsPermission { granted -> if (granted) pickingMany = true else pickOne() }
+
+    val noNumberCount = o.people.count { it.phone.isBlank() }
+    val people = o.people
+        .filter { !onlyNoNumber || it.phone.isBlank() }
+        .filter { query.isBlank() || it.name.contains(query, true) || it.nameEn.contains(query, true) || it.phone.contains(query) }
+        .sortedWith(compareByDescending<Person> { it.role }.thenBy { it.name })
+    val dutyCount: (Person) -> Int = { p -> o.allDuties().count { p.id in it.second.personIds } }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (canEdit) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(
+                    onClick = { if (hasContactsPermission(context)) pickingMany = true else askContacts = true },
+                    label = { Text(s.addFromContacts) },
+                    leadingIcon = { Icon(Icons.Default.Contacts, contentDescription = null) },
+                )
+                AssistChip(
+                    onClick = { editing = Person(Ids.new(), "") },
+                    label = { Text(s.addManually) },
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                )
+                AssistChip(
+                    onClick = { nav.navigate(Routes.paste(o.id)) },
+                    label = { Text(s.pasteList) },
+                    leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null) },
+                )
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                placeholder = { Text(s.search + " · " + s.peopleCount(o.people.size)) },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (noNumberCount > 0 || onlyNoNumber) item {
+            FilterChip(
+                selected = onlyNoNumber,
+                onClick = { onlyNoNumber = !onlyNoNumber },
+                label = { Text(s.withoutNumber(noNumberCount)) },
+            )
+        }
+        if (people.isEmpty()) item { EmptyState(s.noPeople) }
+        items(people, key = { it.id }) { p ->
+            Card(
+                Modifier.fillMaxWidth().clickable { editing = p },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Row {
+                            if (p.phone.isBlank()) Text(s.noNumber + " · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            Text(
+                                listOf(Phones.pretty(p.phone), s.dutiesOf(dutyCount(p))).filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (p.role >= Role.COLLABORATOR) {
+                        Tag(if (p.role == Role.ORGANIZER) s.roleOrganizer else s.roleCollaborator)
+                    }
+                    if (p.phone.isNotBlank()) {
+                        IconButton(onClick = { WhatsApp.call(context, p.phone) }) {
+                            Icon(Icons.Default.Call, contentDescription = s.call, tint = LeafGreen)
+                        }
+                    } else if (canEdit) {
+                        IconButton(onClick = { editing = p }) {
+                            Icon(Icons.Default.PersonSearch, contentDescription = s.numberFromContacts, tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { p ->
+        PersonDialog(o, p, canEdit, onDismiss = { editing = null })
+    }
+    if (askContacts) {
+        AlertDialog(
+            onDismissRequest = { askContacts = false },
+            icon = { Icon(Icons.Default.Contacts, contentDescription = null) },
+            title = { Text(s.pickContacts) },
+            text = { Text(s.contactsPermissionHelp) },
+            confirmButton = {
+                TextButton(onClick = { askContacts = false; permissionLauncher() }) { Text(s.allowContacts) }
+            },
+            dismissButton = { TextButton(onClick = { askContacts = false; pickOne() }) { Text(s.pickOneInstead) } },
+        )
+    }
+    if (pickingMany) {
+        ContactPickerDialog(o, onDismiss = { pickingMany = false }) { chosen ->
+            Repo.upsertPeople(o.id, chosen.map { Person(Ids.new(), it.name, phone = it.phone) })
+            Toast.makeText(context, s.peopleAdded(chosen.size), Toast.LENGTH_SHORT).show()
+            pickingMany = false
+        }
+    }
+}
+
+@Composable
+fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -> Unit) {
+    val s = S
+    val context = LocalContext.current
+    val isNew = o.people.none { it.id == initial.id }
+    var name by remember { mutableStateOf(initial.name) }
+    var nameEn by remember { mutableStateOf(initial.nameEn) }
+    var phone by remember { mutableStateOf(initial.phone) }
+    var role by remember { mutableIntStateOf(initial.role) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var pickingNumber by remember { mutableStateOf(false) }
+    val norm = Phones.normalize(phone)
+    val duplicate = o.people.any { it.id != initial.id && norm.isNotBlank() && it.phone == norm }
+
+    // Fill the number from a contact; the name typed in the plan stays as it is.
+    val onContact: (PhoneContact) -> Unit = { c ->
+        phone = c.phone
+        if (name.isBlank()) name = c.name
+        if (nameEn.isBlank() && c.name.any { it in 'A'..'Z' || it in 'a'..'z' }) nameEn = c.name
+    }
+    val systemPicker = rememberSystemContactPicker(onContact)
+    val openContacts: () -> Unit = { if (hasContactsPermission(context)) pickingNumber = true else systemPicker() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) s.add else initial.name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text(s.name) }, singleLine = true, enabled = canEdit)
+                OutlinedTextField(nameEn, { nameEn = it }, label = { Text(s.englishName + " " + s.optional) }, singleLine = true, enabled = canEdit)
+                OutlinedTextField(
+                    phone, { phone = it }, label = { Text(s.mobile) }, singleLine = true, enabled = canEdit,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = duplicate || (phone.isNotBlank() && !Phones.isValid(norm)),
+                    supportingText = {
+                        when {
+                            duplicate -> Text(s.alreadyAdded)
+                            phone.isNotBlank() && !Phones.isValid(norm) -> Text(s.invalidMobile)
+                            canEdit && phone.isBlank() -> Text(s.numberFromContacts)
+                        }
+                    },
+                    trailingIcon = {
+                        if (canEdit) IconButton(onClick = openContacts) {
+                            Icon(Icons.Default.Contacts, contentDescription = s.numberFromContacts, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                )
+                if (canEdit && role != Role.ORGANIZER) {
+                    TextButton(onClick = { role = if (role == Role.COLLABORATOR) Role.KARYAKARTA else Role.COLLABORATOR }) {
+                        Text(if (role == Role.COLLABORATOR) s.makeKaryakarta else s.makeCollaborator)
+                    }
+                }
+                if (!isNew && initial.phone.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = { WhatsApp.call(context, initial.phone) }, label = { Text(s.call) },
+                            leadingIcon = { Icon(Icons.Default.Call, contentDescription = null) })
+                        AssistChip(onClick = { WhatsApp.chat(context, initial.phone, Messages.personInvite(o, initial.name, s)) },
+                            label = { Text(s.sendPlan) },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) })
+                    }
+                }
+                if (canEdit && !isNew && initial.role != Role.ORGANIZER) {
+                    TextButton(onClick = { confirmDelete = true }) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        },
+        confirmButton = {
+            if (canEdit) TextButton(
+                enabled = name.isNotBlank() && !duplicate,
+                onClick = {
+                    Repo.upsertPeople(o.id, listOf(initial.copy(name = name.trim(), nameEn = nameEn.trim(), phone = norm, role = role)))
+                    onDismiss()
+                },
+            ) { Text(s.save) } else TextButton(onClick = onDismiss) { Text(s.ok) }
+        },
+        dismissButton = { if (canEdit) TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    )
+    if (pickingNumber) {
+        ContactPickerDialog(
+            o,
+            single = true,
+            initialQuery = nameEn,
+            ignorePhone = initial.phone,
+            onDismiss = { pickingNumber = false },
+        ) { chosen ->
+            chosen.firstOrNull()?.let(onContact)
+            pickingNumber = false
+        }
+    }
+    if (confirmDelete) ConfirmDelete(initial.name, onConfirm = { Repo.deletePerson(o.id, initial.id); onDismiss() }, onDismiss = { confirmDelete = false })
+}
+
+fun hasContactsPermission(context: android.content.Context): Boolean =
+    context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED

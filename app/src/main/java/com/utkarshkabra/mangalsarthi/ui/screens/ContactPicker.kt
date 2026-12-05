@@ -1,7 +1,12 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.provider.ContactsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,19 +87,61 @@ object PhoneContacts {
 }
 
 /**
- * Full-screen list of the phone's contacts with tick boxes and search.
- * People already in the plan show ticked and greyed out.
+ * Android's own contact picker: needs no permission, picks one number.
+ * Returns the function that opens it.
  */
 @Composable
-fun ContactPickerDialog(o: Occasion, onDismiss: () -> Unit, onAdd: (List<PhoneContact>) -> Unit) {
+fun rememberSystemContactPicker(onPicked: (PhoneContact) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uri = res.data?.data
+        if (res.resultCode != Activity.RESULT_OK || uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    onPicked(PhoneContact(c.getString(0)?.trim().orEmpty(), Phones.normalize(c.getString(1).orEmpty())))
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+    return { launcher.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
+}
+
+/** Asks for READ_CONTACTS. Returns the function that shows Android's permission prompt. */
+@Composable
+fun rememberContactsPermission(onResult: (Boolean) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onResult)
+    return { launcher.launch(Manifest.permission.READ_CONTACTS) }
+}
+
+/**
+ * Full-screen list of the phone's contacts with search.
+ * Many mode: tick boxes and an "Add" button; people already in the plan show ticked and greyed out.
+ * Single mode: tapping a contact picks it straight away (to fill in one person's number).
+ */
+@Composable
+fun ContactPickerDialog(
+    o: Occasion,
+    single: Boolean = false,
+    initialQuery: String = "",
+    /** In single mode, this person's own current number is not shown as "already in the list". */
+    ignorePhone: String = "",
+    onDismiss: () -> Unit,
+    onAdd: (List<PhoneContact>) -> Unit,
+) {
     val s = S
     val context = LocalContext.current
     val contacts by produceState<List<PhoneContact>?>(null) {
         value = withContext(Dispatchers.IO) { PhoneContacts.load(context) }
     }
-    val inPlan = remember(o.people) { o.people.map { it.phone }.filter { it.isNotBlank() }.toSet() }
+    val inPlan = remember(o.people) { o.people.map { it.phone }.filter { it.isNotBlank() && it != ignorePhone }.toSet() }
     val chosen = remember { mutableStateListOf<String>() }
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -104,7 +151,7 @@ fun ContactPickerDialog(o: Occasion, onDismiss: () -> Unit, onAdd: (List<PhoneCo
             Scaffold(
                 topBar = { MsTopBar(s.pickContacts, subtitle = o.name, onBack = onDismiss) },
                 bottomBar = {
-                    Surface(tonalElevation = 3.dp) {
+                    if (!single) Surface(tonalElevation = 3.dp) {
                         Button(
                             onClick = {
                                 val all = contacts.orEmpty().associateBy { it.phone }
@@ -151,13 +198,17 @@ fun ContactPickerDialog(o: Occasion, onDismiss: () -> Unit, onAdd: (List<PhoneCo
                                     Row(
                                         Modifier.fillMaxWidth()
                                             .clickable(enabled = !already) {
-                                                if (c.phone in chosen) chosen.remove(c.phone) else chosen.add(c.phone)
+                                                when {
+                                                    single -> onAdd(listOf(c))
+                                                    c.phone in chosen -> chosen.remove(c.phone)
+                                                    else -> chosen.add(c.phone)
+                                                }
                                             }
                                             .padding(horizontal = 8.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Checkbox(checked = ticked, onCheckedChange = null, enabled = !already)
+                                        if (!single) Checkbox(checked = ticked, onCheckedChange = null, enabled = !already)
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 c.name,

@@ -75,3 +75,14 @@ fun Strings.addSelected(n: Int): String =
 
 fun Strings.peopleAdded(n: Int): String =
     pick(if (n == 1) "1 person added" else "$n people added", "$n लोग जोड़े गए", "$n लोक जोडले")
+
+// ---- people saved without a number ----
+
+val Strings.noNumber: String
+    get() = pick("No number", "नंबर नहीं", "नंबर नाही")
+
+val Strings.numberFromContacts: String
+    get() = pick("Take the number from contacts", "कॉन्टैक्ट से नंबर लें", "कॉन्टॅक्टमधून नंबर घ्या")
+
+fun Strings.withoutNumber(n: Int): String =
+    pick("Without number ($n)", "बिना नंबर ($n)", "नंबर नसलेले ($n)")
