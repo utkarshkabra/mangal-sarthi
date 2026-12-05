@@ -5,6 +5,7 @@ import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Strings
+import com.utkarshkabra.mangalsarthi.i18n.copyPlanHelp
 import com.utkarshkabra.mangalsarthi.i18n.digestTitle
 import com.utkarshkabra.mangalsarthi.i18n.greeting
 import com.utkarshkabra.mangalsarthi.i18n.morningPart
@@ -15,11 +16,12 @@ import java.time.format.DateTimeFormatter
 /** Ready-to-send WhatsApp texts. *stars* make text bold in WhatsApp. */
 object Messages {
 
-    fun invite(o: Occasion, s: Strings) = s.msgInvite(o.name, PlanLink.APK, PlanLink.link(o))
+    fun invite(o: Occasion, s: Strings) = s.msgInvite(o.name, PlanLink.APK, PlanLink.forMessage(o, s.copyPlanHelp))
 
-    fun update(o: Occasion, s: Strings) = s.msgUpdate(o.name, o.version, PlanLink.link(o))
+    fun update(o: Occasion, s: Strings) = s.msgUpdate(o.name, o.version, PlanLink.forMessage(o, s.copyPlanHelp))
 
-    fun personInvite(o: Occasion, personName: String, s: Strings) = s.msgPersonInvite(personName, o.name, PlanLink.link(o))
+    fun personInvite(o: Occasion, personName: String, s: Strings) =
+        s.msgPersonInvite(personName, o.name, PlanLink.forMessage(o, s.copyPlanHelp))
 
     /** "श्री कैलाशजी काबरा" -> "कैलाशजी काबरा", to keep long team lists short. "सौ." stays. */
     fun shortName(name: String): String =

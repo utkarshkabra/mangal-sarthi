@@ -1,5 +1,7 @@
 package com.utkarshkabra.mangalsarthi.ui
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -12,21 +14,27 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.utkarshkabra.mangalsarthi.AppEvents
 import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.PlanOps
+import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.LocalStrings
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.importCut
 import com.utkarshkabra.mangalsarthi.share.PlanLink
 import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
@@ -41,6 +49,7 @@ import com.utkarshkabra.mangalsarthi.ui.screens.OnboardingScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PasteListScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.SettingsScreen
 import com.utkarshkabra.mangalsarthi.ui.theme.MangalTheme
+import kotlinx.coroutines.delay
 
 object Routes {
     const val HOME = "home"
@@ -76,6 +85,22 @@ private fun MainNav() {
     val nav = rememberNavController()
     val incoming by AppEvents.incomingText.collectAsState()
     val openDuty by AppEvents.openDuty.collectAsState()
+    val context = LocalContext.current
+    var resumes by remember { mutableIntStateOf(0) }
+
+    // A plan copied from WhatsApp: offer to open it as soon as the app comes to the front.
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(resumes) {
+        delay(600) // Android only lets the app read the clipboard once its window has focus
+        if (AppEvents.incomingText.value != null) return@LaunchedEffect
+        val text = Clip.newPlanText(context) ?: return@LaunchedEffect
+        val plan = PlanLink.findIn(text) ?: return@LaunchedEffect
+        val local = Repo.get(plan.id)
+        if (local == null || PlanOps.merge(local, plan) != local) AppEvents.incomingText.value = text
+    }
 
     LaunchedEffect(openDuty) {
         openDuty?.let {
@@ -136,7 +161,7 @@ fun ImportDialog(text: String?, onOpen: (String) -> Unit, onDismiss: () -> Unit)
         title = { Text(if (plan == null) s.importTitle else plan.name, fontWeight = FontWeight.SemiBold) },
         text = {
             if (plan == null) {
-                Text(s.importInvalid)
+                Text(if (PlanLink.looksLikePlan(text)) s.importCut else s.importInvalid)
             } else {
                 val me = plan.personByPhone(profile.phone)
                 val myCount = if (me == null) 0 else plan.allDuties().count { me.id in it.second.personIds }
@@ -169,4 +194,23 @@ fun ImportDialog(text: String?, onOpen: (String) -> Unit, onDismiss: () -> Unit)
         },
         dismissButton = { if (plan != null) TextButton(onClick = onDismiss) { Text(s.close) } },
     )
+}
+
+/** Reads the clipboard only when it changed since the last look, so Android's "pasted" notice shows rarely. */
+private object Clip {
+    private var lastStamp = -1L
+
+    fun newPlanText(context: Context): String? = try {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val desc = cm?.primaryClipDescription
+        if (cm == null || desc == null || !desc.hasMimeType("text/*") || desc.timestamp == lastStamp) {
+            null
+        } else {
+            lastStamp = desc.timestamp
+            val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+            text?.takeIf { PlanLink.looksLikePlan(it) }
+        }
+    } catch (_: Exception) {
+        null
+    }
 }
