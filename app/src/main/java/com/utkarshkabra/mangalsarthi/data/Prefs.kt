@@ -13,6 +13,8 @@ data class Profile(
     val onboarded: Boolean = false,
     /** Organisers and collaborators can choose to get reminders for every duty, not just their own. */
     val remindAll: Boolean = true,
+    /** Move reminders that would ring between 11 PM and 5 AM to 9 PM the evening before. */
+    val quietNight: Boolean = true,
 )
 
 object Prefs {
@@ -28,6 +30,7 @@ object Prefs {
             lang = sp.getString("lang", "hi") ?: "hi",
             onboarded = sp.getBoolean("onboarded", false),
             remindAll = sp.getBoolean("remindAll", true),
+            quietNight = sp.getBoolean("quietNight", true),
         )
     }
 
@@ -38,6 +41,7 @@ object Prefs {
             .putString("lang", p.lang)
             .putBoolean("onboarded", p.onboarded)
             .putBoolean("remindAll", p.remindAll)
+            .putBoolean("quietNight", p.quietNight)
             .apply()
         _profile.value = p
     }

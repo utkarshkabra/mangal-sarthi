@@ -9,6 +9,7 @@ import android.os.Build
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Role
+import com.utkarshkabra.mangalsarthi.share.Messages
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -25,9 +26,11 @@ object ReminderScheduler {
     const val KIND_DAY = 0
     const val KIND_FIRST = 1
     const val KIND_SECOND = 2
+    const val KIND_DIGEST = 3
     const val KIND_TEST = 9
     private const val MAX_ALARMS = 400
     private val DATE_ONLY_TIME: LocalTime = LocalTime.of(8, 0)
+    private val EVENING_TIME: LocalTime = LocalTime.of(21, 0)
 
     data class Planned(
         val code: Int,
@@ -39,32 +42,74 @@ object ReminderScheduler {
         val kind: Int,
         val minutesBefore: Int,
         val mine: Boolean,
+        /** True when a late-night reminder was moved to 9 PM the evening before. */
+        val moved: Boolean,
     )
+
+    /** 11 PM to 5 AM: nobody wants a reminder then. */
+    fun inQuietHours(t: LocalTime): Boolean = t.hour >= 23 || t.hour < 5
+
+    /** 9 PM on the evening before a quiet-hours time. */
+    private fun eveningBefore(at: LocalDateTime): LocalDateTime {
+        val day = if (at.hour < 5) at.toLocalDate().minusDays(1) else at.toLocalDate()
+        return LocalDateTime.of(day, EVENING_TIME)
+    }
 
     fun plan(now: Long = System.currentTimeMillis()): List<Planned> {
         val profile = Prefs.profile.value
         val zone = ZoneId.systemDefault()
+        fun ms(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
         val out = ArrayList<Planned>()
         for (o in Repo.occasions.value) {
             val me = o.personByPhone(profile.phone)
             val role = o.roleOf(profile.phone)
             val iCanEdit = role >= Role.COLLABORATOR || (o.organizerPhone.isBlank())
+            val digest = iCanEdit && profile.remindAll
+
             for ((e, d) in o.allDuties()) {
                 val mine = me != null && me.id in d.personIds
-                if (!mine && !(iCanEdit && profile.remindAll)) continue
+                if (!mine && !digest) continue
                 val time = d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
                 for (day in d.days()) {
                     val dayStr = day.toString()
                     if (time != null) {
-                        val start = LocalDateTime.of(day, time).atZone(zone).toInstant().toEpochMilli()
+                        val start = LocalDateTime.of(day, time)
+                        var movedAdded = false
                         listOf(KIND_FIRST to o.remindFirstMin, KIND_SECOND to o.remindSecondMin).forEach { (kind, mins) ->
                             if (mins <= 0) return@forEach
-                            val at = start - mins * 60_000L
-                            if (at > now) out += Planned(code(o.id, d.id, dayStr, kind), at, o.id, e.id, d.id, dayStr, kind, mins, mine)
+                            var fire = start.minusMinutes(mins.toLong())
+                            var moved = false
+                            if (profile.quietNight && inQuietHours(fire.toLocalTime())) {
+                                // The organiser's 9 PM summary already covers other people's morning duties.
+                                if (!mine) return@forEach
+                                // Both reminders would land at 9 PM: keep only the detailed first one.
+                                if (movedAdded) return@forEach
+                                fire = eveningBefore(fire)
+                                moved = true
+                                movedAdded = true
+                            }
+                            val at = ms(fire)
+                            if (at > now) out += Planned(code(o.id, d.id, dayStr, kind), at, o.id, e.id, d.id, dayStr, kind, mins, mine, moved)
                         }
                     } else {
-                        val at = LocalDateTime.of(day, DATE_ONLY_TIME).atZone(zone).toInstant().toEpochMilli()
-                        if (at > now) out += Planned(code(o.id, d.id, dayStr, KIND_DAY), at, o.id, e.id, d.id, dayStr, KIND_DAY, 0, mine)
+                        val at = ms(LocalDateTime.of(day, DATE_ONLY_TIME))
+                        if (at > now) out += Planned(code(o.id, d.id, dayStr, KIND_DAY), at, o.id, e.id, d.id, dayStr, KIND_DAY, 0, mine, false)
+                    }
+                }
+            }
+
+            // Organisers and collaborators: one "tomorrow morning" summary at 9 PM for each day with morning duties.
+            if (digest) {
+                val range = o.dateRange()
+                if (range != null) {
+                    var day = range.first
+                    while (!day.isAfter(range.second)) {
+                        if (Messages.dutiesOn(o, day, 12).isNotEmpty()) {
+                            val at = ms(LocalDateTime.of(day.minusDays(1), EVENING_TIME))
+                            val dayStr = day.toString()
+                            if (at > now) out += Planned(code(o.id, "digest", dayStr, KIND_DIGEST), at, o.id, "", "", dayStr, KIND_DIGEST, 0, false, false)
+                        }
+                        day = day.plusDays(1)
                     }
                 }
             }
@@ -100,6 +145,7 @@ object ReminderScheduler {
                 .putExtra("kind", p.kind)
                 .putExtra("mins", p.minutesBefore)
                 .putExtra("mine", p.mine)
+                .putExtra("moved", p.moved)
             val pi = PendingIntent.getBroadcast(
                 context, p.code, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

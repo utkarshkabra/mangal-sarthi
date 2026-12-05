@@ -6,6 +6,8 @@ import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Strings
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 /** Ready-to-send WhatsApp texts. *stars* make text bold in WhatsApp. */
 object Messages {
@@ -16,31 +18,96 @@ object Messages {
 
     fun personInvite(o: Occasion, personName: String, s: Strings) = s.msgPersonInvite(personName, o.name, PlanLink.link(o))
 
+    /** "श्री कैलाशजी काबरा" -> "कैलाशजी काबरा", to keep long team lists short. "सौ." stays. */
+    fun shortName(name: String): String =
+        name.trim().replace(Regex("""^(श्री\.?|श्रीमान|shri\.?|shree\.?|sh\.)\s*""", RegexOption.IGNORE_CASE), "").trim()
+
+    private fun team(o: Occasion, d: Duty): String =
+        d.personIds.mapNotNull { o.person(it)?.name }.joinToString(", ") { shortName(it) }
+
     /** Full duty details, used for the 2-hour reminder and "Share on WhatsApp". */
-    fun duty(o: Occasion, e: Event, d: Duty, s: Strings, day: LocalDate? = null, heading: String? = null): String {
+    fun duty(o: Occasion, e: Event, d: Duty, s: Strings, day: LocalDate? = null): String {
         val sb = StringBuilder()
-        if (heading != null) sb.append(heading).append('\n')
         sb.append("*").append(d.title).append("*\n")
-        if (!e.general) sb.append("🎉 ").append(s.labelEvent).append(": ").append(e.name).append('\n')
+        if (!e.general && e.name != d.title) sb.append("🎉 ").append(e.name).append('\n')
         val t = d.localTime() ?: e.localTime()
         val dateText = if (day != null) Fmt.date(day, s) else Fmt.dutyWhen(e, d, s)
         sb.append("🕐 ").append(dateText)
         if (day != null && t != null) sb.append(" · ").append(Fmt.time(t, s))
         sb.append('\n')
         val venue = d.venue.ifBlank { e.venue }
-        if (venue.isNotBlank()) sb.append("📍 ").append(s.labelVenue).append(": ").append(venue).append('\n')
+        if (venue.isNotBlank()) sb.append("📍 ").append(venue).append('\n')
         if (d.family.isNotBlank()) sb.append("🏠 ").append(d.family).append('\n')
-        if (d.items.isNotEmpty()) {
-            sb.append("\n🧾 *").append(s.labelItems).append("*\n")
-            d.items.forEach { sb.append("• ").append(it).append('\n') }
+        if (d.items.isNotEmpty()) sb.append("📋 ").append(d.items.joinToString(", ")).append('\n')
+        val tm = team(o, d)
+        if (tm.isNotBlank()) sb.append("👥 ").append(tm).append('\n')
+        if (d.notes.isNotBlank()) sb.append("📝 ").append(d.notes).append('\n')
+        sb.append("— ").append(o.name)
+        return sb.toString().trim()
+    }
+
+    /** The time a duty happens. Repeating duties use their own time only. */
+    fun timeOf(e: Event, d: Duty): LocalTime? =
+        d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
+
+    fun dutiesOn(o: Occasion, day: LocalDate, beforeHour: Int?): List<Triple<Event, Duty, LocalTime?>> =
+        o.allDuties()
+            .filter { (_, d) -> day in d.days() }
+            .map { (e, d) -> Triple(e, d, timeOf(e, d)) }
+            .filter { (_, _, t) -> if (beforeHour == null) true else t != null && t.hour < beforeHour }
+            .sortedWith(compareBy<Triple<Event, Duty, LocalTime?>>({ it.third ?: LocalTime.MAX }, { it.first.name }))
+
+    fun dayLabel(day: LocalDate, s: Strings, morning: Boolean): String {
+        val dm = day.format(DateTimeFormatter.ofPattern("dd/MM"))
+        val today = LocalDate.now()
+        val base = when (day) {
+            today.plusDays(1) -> "${s.tomorrow} $dm"
+            today -> "${s.today} $dm"
+            else -> Fmt.date(day, s)
         }
-        val team = d.personIds.mapNotNull { o.person(it) }
-        if (team.isNotEmpty()) {
-            sb.append("\n👥 *").append(s.labelTeam).append("*\n")
-            team.forEach { sb.append("• ").append(it.name).append('\n') }
+        return if (morning) "$base ${s.morningPart}" else base
+    }
+
+    /**
+     * One message for the whole team with every duty of a day in time order, like:
+     *   🙏 जय श्री गणेश 🙏  /  *कल 20/11 सुबह की व्यवस्था*  /  🕐 सुबह 6:00 · चाय व्यवस्था (महेश भवन) ...
+     * Duties of the same event at the same time are grouped under one heading.
+     */
+    fun dayPlan(o: Occasion, day: LocalDate, s: Strings, morningOnly: Boolean): String? {
+        val list = dutiesOn(o, day, if (morningOnly) 12 else null)
+        if (list.isEmpty()) return null
+        val sb = StringBuilder()
+        sb.append(s.greeting).append('\n')
+        sb.append("*").append(s.digestTitle(dayLabel(day, s, morningOnly))).append("*\n")
+        sb.append(o.name).append('\n')
+
+        val groups = list.groupBy { (e, _, t) -> e.id to t }
+        for ((_, entries) in groups) {
+            val (e, first, t) = entries.first()
+            val timeText = t?.let { Fmt.time(it, s) }
+            val single = entries.size == 1
+            val heading = if (single) first.title else e.name
+            val venue = (if (single) first.venue else "").ifBlank { e.venue }
+            sb.append('\n')
+            sb.append("🕐 *")
+            if (timeText != null) sb.append(timeText).append(" · ")
+            sb.append(heading).append("*")
+            if (venue.isNotBlank()) sb.append(" (").append(venue).append(")")
+            sb.append('\n')
+            for ((_, d, _) in entries) {
+                if (!single) {
+                    sb.append("▪️ ").append(d.title)
+                    if (d.family.isNotBlank()) sb.append(" · ").append(d.family)
+                    sb.append('\n')
+                } else if (d.family.isNotBlank()) {
+                    sb.append("🏠 ").append(d.family).append('\n')
+                }
+                if (d.items.isNotEmpty()) sb.append("📋 ").append(d.items.joinToString(", ")).append('\n')
+                val tm = team(o, d)
+                if (tm.isNotBlank()) sb.append("👥 ").append(tm).append('\n')
+            }
         }
-        if (d.notes.isNotBlank()) sb.append("\n📝 ").append(d.notes).append('\n')
-        sb.append("\n— ").append(o.name)
+        sb.append('\n').append(s.nBeOnTime)
         return sb.toString().trim()
     }
 
