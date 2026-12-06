@@ -17,7 +17,7 @@ object HindiNames {
     /** A new person from a phone contact: the Hindi name to show, the English one kept beside it. */
     fun newPerson(contactName: String, phone: String): Person {
         val en = contactName.trim()
-        return Person(Ids.new(), fromEnglish(en) ?: en, nameEn = if (hasLatin(en)) en else "", phone = phone)
+        return Person(Ids.new(), fromEnglish(en) ?: en, nameEn = if (hasLatin(en)) en else toEnglish(en), phone = phone)
     }
 
     /**
@@ -77,6 +77,124 @@ object HindiNames {
             return a + b
         }
         return bySound(w, whole)
+    }
+
+    // ---------- Hindi to English, so people can be found by typing in English ----------
+
+    /** "बबिता जी जाजू" -> "Babita Jaju". Empty when the name has no Hindi in it. */
+    fun toEnglish(hindi: String): String {
+        if (!hasDevanagari(hindi)) return ""
+        return hindi.split(Regex("""[\s,.()]+"""))
+            .filter { it.isNotBlank() }
+            .dropWhile { it in hindiTitles }
+            .filter { it != "जी" }
+            .mapNotNull { w ->
+                val base = if (w.endsWith("जी") && w.length > 3 && w !in reverse) w.dropLast(2) else w
+                val en = if (hasDevanagari(base)) reverse[base] ?: romanize(base) else base
+                en.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            }
+            .joinToString(" ")
+    }
+
+    /** Whether a person matches what was typed in search, in Hindi or English, spelt any common way. */
+    fun matches(p: Person, query: String): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        if (p.name.contains(q, true) || p.nameEn.contains(q, true)) return true
+        if (q.any { it.isDigit() } && p.phone.contains(q.filter { it.isDigit() })) return true
+        val key = searchKey(q)
+        if (key.isEmpty()) return false
+        return searchKey(p.nameEn).contains(key) || searchKey(toEnglish(p.name)).contains(key) || searchKey(p.name).contains(key)
+    }
+
+    /** Spellings that sound alike look alike here: Pooja/Puja, Shweta/Sweta, Agarwal/Agrawal, Jaju/Jajoo. */
+    private fun searchKey(s: String): String {
+        var k = s.lowercase().filter { it in 'a'..'z' }
+        if (k.isEmpty()) return ""
+        k = k.replace("ee", "i").replace("oo", "u").replace("ou", "au").replace("w", "v").replace("ph", "f")
+            .replace("z", "j").replace("q", "k").replace("ck", "k").replace("y", "i").replace("h", "")
+        k = k.replace(Regex("(.)\\1+"), "$1")
+        return k
+    }
+
+    private val hindiTitles = setOf("श्री", "श्रीमती", "श्रीमान", "सौ", "स्व", "डॉ", "कु")
+
+    /** Hindi spelling -> the English spelling from the list of names. */
+    private val reverse: Map<String, String> by lazy {
+        val m = HashMap<String, String>()
+        for ((en, hi) in dictionary) m.putIfAbsent(hi, en)
+        for ((en, hi) in relations) m.putIfAbsent(hi, en)
+        m
+    }
+
+    private val hiConsonants = mapOf(
+        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n", 'च' to "ch", 'छ' to "chh", 'ज' to "j",
+        'झ' to "jh", 'ञ' to "n", 'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n", 'त' to "t",
+        'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n", 'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh",
+        'म' to "m", 'य' to "y", 'र' to "r", 'ल' to "l", 'ळ' to "l", 'व' to "v", 'श' to "sh", 'ष' to "sh",
+        'स' to "s", 'ह' to "h", 'क़' to "k", 'ख़' to "kh", 'ग़' to "g", 'ज़' to "z",
+        'ड़' to "d", 'ढ़' to "dh", 'फ़' to "f", 'य़' to "y", '' to "gy",
+    )
+    private val withNukta = mapOf("ज" to "z", "फ" to "f", "ड" to "d", "ढ" to "dh", "क" to "k", "ग" to "g", "ख" to "kh")
+    private val hiVowels = mapOf(
+        'अ' to "a", 'आ' to "a", 'इ' to "i", 'ई' to "i", 'उ' to "u", 'ऊ' to "u", 'ए' to "e", 'ऐ' to "ai",
+        'ओ' to "o", 'औ' to "au", 'ऋ' to "ri",
+    )
+    private val hiMatras = mapOf(
+        'ा' to "a", 'ि' to "i", 'ी' to "I", 'ु' to "u", 'ू' to "U", 'े' to "e", 'ै' to "ai", 'ो' to "o",
+        'ौ' to "au", 'ृ' to "ri", 'ॅ' to "e", 'ॉ' to "o",
+    )
+
+    /** One Hindi word written in English letters, leaving out the a that is not said (कमलेश -> kamlesh). */
+    private fun romanize(word: String): String {
+        class Part(var c: String, var v: String?, val nasal: Boolean = false)
+        // v: "*" = the a every consonant carries, "" = not said, null = joined to the next (्).
+        val parts = mutableListOf<Part>()
+        val w = word.replace("ज्ञ", "")
+        for (ch in w) {
+            when {
+                ch in hiConsonants -> parts += Part(hiConsonants.getValue(ch), "*")
+                ch == '़' -> parts.lastOrNull()?.let { last ->
+                    withNukta.entries.firstOrNull { hiConsonants[it.key[0]] == last.c }?.let { last.c = it.value }
+                }
+                ch in hiMatras -> parts.lastOrNull()?.let { it.v = hiMatras.getValue(ch) }
+                ch == '्' -> parts.lastOrNull()?.let { it.v = null }
+                ch in hiVowels -> parts += Part("", hiVowels.getValue(ch))
+                ch == 'ं' || ch == 'ँ' -> parts += Part("n", null, nasal = true)
+                ch == 'ः' -> parts += Part("h", null)
+            }
+        }
+        if (parts.isEmpty()) return ""
+        // The last consonant does not say its a (राम -> ram), except after a joined letter ending in r/y/v (चंद्र -> chandra).
+        val last = parts.last()
+        if (parts.size > 1 && last.v == "*" && !(parts[parts.size - 2].v == null && last.c in setOf("r", "y", "v"))) last.v = ""
+        // A middle a between two sounded syllables is not said either (सपना -> sapna, छापरवाल -> chhaparwal).
+        for (i in parts.size - 2 downTo 1) {
+            val p = parts[i]
+            val prev = parts[i - 1]
+            val next = parts[i + 1]
+            if (p.v == "*" && p.c.isNotEmpty() && !p.nasal && !prev.v.isNullOrEmpty() && next.c.isNotEmpty() && !next.nasal && !next.v.isNullOrEmpty()) p.v = ""
+        }
+        val firstVowel = parts.indexOfFirst { !it.v.isNullOrEmpty() }
+        val sb = StringBuilder()
+        parts.forEachIndexed { i, p ->
+            if (p.nasal) {
+                val nextC = parts.getOrNull(i + 1)?.c ?: ""
+                sb.append(if (nextC in setOf("p", "ph", "b", "bh", "m")) "m" else "n")
+                return@forEachIndexed
+            }
+            sb.append(p.c)
+            sb.append(
+                when (p.v) {
+                    "*" -> "a"
+                    "I" -> if (i == firstVowel && i != parts.lastIndex) "ee" else "i"   // दीपक deepak, सुनील sunil, राठी rathi
+                    "U" -> if (i == firstVowel && i != parts.lastIndex) "oo" else "u"   // पूजा pooja, जाजू jaju
+                    null -> ""
+                    else -> p.v
+                },
+            )
+        }
+        return sb.toString().replace(Regex("va(l|la)$"), "wa$1")   // Porwal, Agarwal, Jhunjhunwala
     }
 
     // ---------- Writing a word from its sound ----------
