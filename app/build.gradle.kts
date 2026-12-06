@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -106,12 +109,12 @@ val fetchFonts by tasks.registering {
     doLast {
         dir.mkdirs()
         fun sha256(f: File): String =
-            java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+            MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
         for ((res, weight, sum) in muktaFonts) {
             val out = File(dir, "$res.ttf")
             if (out.exists() && sha256(out) == sum) continue
             val url = "https://raw.githubusercontent.com/google/fonts/$muktaCommit/ofl/mukta/Mukta-$weight.ttf"
-            java.net.URI(url).toURL().openStream().use { input -> out.outputStream().use { input.copyTo(it) } }
+            URI(url).toURL().openStream().use { input -> out.outputStream().use { input.copyTo(it) } }
             check(sha256(out) == sum) { "Font file $weight did not match its checksum" }
         }
     }

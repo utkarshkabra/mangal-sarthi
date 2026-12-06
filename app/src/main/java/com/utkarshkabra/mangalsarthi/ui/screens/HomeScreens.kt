@@ -1,12 +1,18 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.utkarshkabra.mangalsarthi.ui.screens
 
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -55,6 +62,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,6 +83,8 @@ import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.appColour
+import com.utkarshkabra.mangalsarthi.i18n.appColourHelp
 import com.utkarshkabra.mangalsarthi.reminders.Notifications
 import com.utkarshkabra.mangalsarthi.reminders.ReminderScheduler
 import com.utkarshkabra.mangalsarthi.share.PlanLink
@@ -81,9 +93,11 @@ import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
+import com.utkarshkabra.mangalsarthi.ui.components.SkinPicker
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
-import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
+import com.utkarshkabra.mangalsarthi.ui.theme.Accent
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -101,48 +115,69 @@ fun OnboardingScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .verticalScroll(rememberScrollState()),
     ) {
-        Icon(Icons.Default.Celebration, contentDescription = null, tint = Maroon, modifier = Modifier.size(56.dp))
-        Text(s.appName, style = MaterialTheme.typography.headlineSmall, color = Maroon, fontWeight = FontWeight.Bold)
-        Text(s.tagline, style = MaterialTheme.typography.bodyLarge)
-
-        SectionHeader(s.chooseLanguage)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Langs.choices.forEach { (code, label) ->
-                FilterChip(
-                    selected = profile.lang == code,
-                    onClick = { Prefs.save(profile.copy(lang = code)) },
-                    label = { Text(label, style = MaterialTheme.typography.titleMedium) },
-                )
+        // Coloured welcome band; it follows the colour chosen below.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
+                .statusBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Celebration, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
             }
+            Text(s.appName, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(s.tagline, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.9f))
         }
+        Column(
+            Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SectionHeader(s.chooseLanguage)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Langs.choices.forEach { (code, label) ->
+                    FilterChip(
+                        selected = profile.lang == code,
+                        onClick = { Prefs.save(profile.copy(lang = code)) },
+                        label = { Text(label, style = MaterialTheme.typography.titleMedium) },
+                    )
+                }
+            }
 
-        SectionHeader(s.welcomeTitle)
-        Text(s.welcomeBody, style = MaterialTheme.typography.bodyLarge)
+            SectionHeader(s.appColour)
+            SkinPicker()
+            Text(s.appColourHelp, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        OutlinedTextField(
-            value = name, onValueChange = { name = it },
-            label = { Text(s.yourName) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = phone, onValueChange = { phone = it },
-            label = { Text(s.yourMobile) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            isError = tried && !Phones.isValid(normalized),
-            supportingText = { Text(if (tried && !Phones.isValid(normalized)) s.invalidMobile else s.mobileHelp) },
-        )
-        Button(
-            onClick = {
-                tried = true
-                if (valid) Prefs.save(profile.copy(name = name.trim(), phone = normalized, onboarded = true))
-            },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text(s.start, style = MaterialTheme.typography.titleMedium) }
+            SectionHeader(s.welcomeTitle)
+            Text(s.welcomeBody, style = MaterialTheme.typography.bodyLarge)
+
+            OutlinedTextField(
+                value = name, onValueChange = { name = it },
+                label = { Text(s.yourName) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = phone, onValueChange = { phone = it },
+                label = { Text(s.yourMobile) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                isError = tried && !Phones.isValid(normalized),
+                supportingText = { Text(if (tried && !Phones.isValid(normalized)) s.invalidMobile else s.mobileHelp) },
+            )
+            Button(
+                onClick = {
+                    tried = true
+                    if (valid) Prefs.save(profile.copy(name = name.trim(), phone = normalized, onboarded = true))
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text(s.start, style = MaterialTheme.typography.titleMedium) }
+            Spacer(Modifier.height(24.dp))
+        }
     }
 }
 
@@ -296,25 +331,38 @@ fun HomeScreen(nav: NavController) {
 private fun OccasionCard(o: Occasion, myPhone: String, onClick: () -> Unit) {
     val s = S
     val role = o.roleOf(myPhone)
-    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(o.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Maroon)
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(o.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
             val range = Fmt.occasionRange(o, s)
-            if (range.isNotBlank()) Text(range, style = MaterialTheme.typography.bodyLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tag(s.eventsCount(o.events.count { !it.general }))
-                Tag(s.dutiesCount(o.allDuties().size))
-                Tag(
-                    when (role) {
-                        2 -> s.roleOrganizer
-                        1 -> s.roleCollaborator
-                        0 -> s.roleKaryakarta
-                        else -> if (o.organizerPhone.isBlank()) s.roleOrganizer else s.peopleCount(o.people.size)
-                    },
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    textColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+            if (range.isNotBlank()) Text(range, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.9f))
+        }
+        FlowRow(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Pill(s.eventsCount(o.events.count { !it.general }))
+            Pill(s.dutiesCount(o.allDuties().size))
+            Pill(
+                when (role) {
+                    2 -> s.roleOrganizer
+                    1 -> s.roleCollaborator
+                    0 -> s.roleKaryakarta
+                    else -> if (o.organizerPhone.isBlank()) s.roleOrganizer else s.peopleCount(o.people.size)
+                },
+                color = Accent.copy(alpha = 0.18f),
+                textColor = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

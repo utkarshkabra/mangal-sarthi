@@ -29,8 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import com.utkarshkabra.mangalsarthi.AppEvents
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.PlanOps
-import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.LocalStrings
 import com.utkarshkabra.mangalsarthi.i18n.S
@@ -49,6 +49,7 @@ import com.utkarshkabra.mangalsarthi.ui.screens.OnboardingScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PasteListScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.SettingsScreen
 import com.utkarshkabra.mangalsarthi.ui.theme.MangalTheme
+import com.utkarshkabra.mangalsarthi.ui.theme.Skin
 import kotlinx.coroutines.delay
 
 object Routes {
@@ -69,7 +70,7 @@ object Routes {
 fun AppRoot() {
     val profile by Prefs.profile.collectAsState()
     val strings = Langs.of(profile.lang)
-    MangalTheme {
+    MangalTheme(Skin.of(profile.skin)) {
         CompositionLocalProvider(LocalStrings provides strings) {
             if (!profile.onboarded) {
                 OnboardingScreen()
