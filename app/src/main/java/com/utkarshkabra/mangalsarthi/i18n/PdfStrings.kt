@@ -47,7 +47,7 @@ val Strings.pdfShare: String get() = pick("Send on WhatsApp / share", "WhatsApp 
 val Strings.pdfSave: String get() = pick("Save to phone", "फ़ोन में सेव करें", "फोनमध्ये सेव्ह करा")
 val Strings.pdfSaved: String get() = pick("Saved to your phone", "फ़ोन में सेव हो गई", "फोनमध्ये सेव्ह झाली")
 val Strings.pdfNoViewer: String
-    get() = pick("No app to open PDFs was found. Try sharing it instead.", "PDF खोलने वाला ऐप नहीं मिला। शेयर करके देखें।", "PDF उघडणारे ॅप सापडले नाही. शेअर करून पहा.")
+    get() = pick("No app to open PDFs was found. Try sharing it instead.", "PDF खोलने वाला ऐप नहीं मिला। शेयर करके देखें।", "PDF उघडणारे ॲप सापडले नाही. शेअर करून पहा.")
 val Strings.pdfFailed: String
     get() = pick("Could not make the PDF. Please try again.", "PDF नहीं बन पाई। फिर से कोशिश करें।", "PDF बनू शकली नाही. पुन्हा प्रयत्न करा.")
 
