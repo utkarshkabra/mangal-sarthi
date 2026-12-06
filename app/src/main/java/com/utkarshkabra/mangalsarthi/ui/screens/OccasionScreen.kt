@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
@@ -109,6 +110,8 @@ import com.utkarshkabra.mangalsarthi.i18n.fullDay
 import com.utkarshkabra.mangalsarthi.i18n.morningOnly
 import com.utkarshkabra.mangalsarthi.i18n.noDate
 import com.utkarshkabra.mangalsarthi.i18n.noEvents
+import com.utkarshkabra.mangalsarthi.i18n.pdfDownload
+import com.utkarshkabra.mangalsarthi.i18n.pdfDownloadHelp
 import com.utkarshkabra.mangalsarthi.i18n.nothingThatDay
 import com.utkarshkabra.mangalsarthi.i18n.shareDayPlan
 import com.utkarshkabra.mangalsarthi.i18n.shareDayPlanHelp
@@ -129,6 +132,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.DutyCard
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.PdfSheet
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
@@ -139,6 +143,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.TimelineEvent
 import com.utkarshkabra.mangalsarthi.ui.components.dutyTiming
 import com.utkarshkabra.mangalsarthi.ui.components.eventLook
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
+import com.utkarshkabra.mangalsarthi.ui.components.rememberPdfMaker
 import com.utkarshkabra.mangalsarthi.ui.components.vendorLook
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
@@ -163,10 +168,12 @@ fun OccasionScreen(nav: NavController, occId: String) {
     var peopleFilter by rememberSaveable { mutableIntStateOf(PF_ALL) }
     var dayPlan by remember { mutableStateOf(false) }
     var pickEvent by remember { mutableStateOf(false) }
+    var pdfSheet by remember { mutableStateOf(false) }
+    val makePdf = rememberPdfMaker(o)
 
     DarkStatusIcons(dark = tab != TAB_TODAY)
 
-    val actions: @Composable () -> Unit = { OccasionActions(nav, o, canEdit) { dayPlan = true } }
+    val actions: @Composable () -> Unit = { OccasionActions(nav, o, canEdit, onPdf = { pdfSheet = true }) { dayPlan = true } }
     val tabs = listOf(
         Triple(s.tabToday, Icons.Default.Home, TAB_TODAY),
         Triple(s.tabEvents, Icons.Default.CalendarMonth, TAB_EVENTS),
@@ -239,13 +246,14 @@ fun OccasionScreen(nav: NavController, occId: String) {
                     showNoNumber = { peopleFilter = PF_NO_NUMBER; tab = TAB_PEOPLE },
                 )
                 TAB_EVENTS -> EventsTab(nav, o, me, canEdit)
-                TAB_DUTIES -> DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it })
-                TAB_PEOPLE -> PeopleTab(nav, o, canEdit, peopleFilter) { peopleFilter = it }
+                TAB_DUTIES -> DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it }, onPdf = { pdfSheet = true })
+                TAB_PEOPLE -> PeopleTab(nav, o, canEdit, peopleFilter, setFilter = { peopleFilter = it }, makePdf = makePdf, openPdf = { pdfSheet = true })
                 else -> VendorsTab(o, canEdit)
             }
         }
     }
     if (dayPlan) DayPlanDialog(o) { dayPlan = false }
+    if (pdfSheet) PdfSheet(o, makePdf) { pdfSheet = false }
     if (pickEvent) {
         AlertDialog(
             onDismissRequest = { pickEvent = false },
@@ -275,7 +283,7 @@ fun OccasionScreen(nav: NavController, occId: String) {
 
 /** Share menu (invite, update, day plan) and the occasion's settings, shown in every tab's top bar. */
 @Composable
-private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, onDayPlan: () -> Unit) {
+private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, onPdf: () -> Unit, onDayPlan: () -> Unit) {
     val s = S
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -298,6 +306,11 @@ private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, o
                 text = { Column { Text(s.shareDayPlan, fontWeight = FontWeight.SemiBold); Text(s.shareDayPlanHelp, style = MaterialTheme.typography.bodySmall) } },
                 leadingIcon = { Icon(Icons.Default.Today, contentDescription = null) },
                 onClick = { menu = false; onDayPlan() },
+            )
+            DropdownMenuItem(
+                text = { Column { Text(s.pdfDownload, fontWeight = FontWeight.SemiBold); Text(s.pdfDownloadHelp, style = MaterialTheme.typography.bodySmall) } },
+                leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
+                onClick = { menu = false; onPdf() },
             )
         }
     }
@@ -446,6 +459,7 @@ private fun DutiesTab(
     nav: NavController, o: Occasion, me: Person?, canEdit: Boolean,
     filter: Int, setFilter: (Int) -> Unit,
     eventFilter: String?, setEventFilter: (String?) -> Unit,
+    onPdf: () -> Unit,
 ) {
     val s = S
     var eventMenu by remember { mutableStateOf(false) }
@@ -498,6 +512,12 @@ private fun DutiesTab(
                         }
                     }
                 }
+                AssistChip(
+                    onClick = onPdf,
+                    label = { Text("PDF") },
+                    leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = s.pdfDownload, modifier = Modifier.size(18.dp)) },
+                    shape = RoundedCornerShape(12.dp),
+                )
             }
         }
         if (rows.isEmpty()) item(key = "empty") { EmptyState(if (filter == DF_MINE) s.noUpcomingDuties else s.noDuties) }
