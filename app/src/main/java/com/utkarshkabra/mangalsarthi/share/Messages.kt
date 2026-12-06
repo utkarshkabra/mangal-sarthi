@@ -30,16 +30,19 @@ object Messages {
     private fun team(o: Occasion, d: Duty): String =
         d.personIds.mapNotNull { o.person(it)?.name }.joinToString(", ") { shortName(it) }
 
-    /** Samagri and kaam stand out in bold. Stars inside the text would end the bold early, so they are dropped. */
+    /**
+     * Bold in WhatsApp. WhatsApp shows no bold at all when a space sits just inside a star, so the text is trimmed,
+     * and stars inside it would end the bold early, so they are dropped. Hidden marks some keyboards add at the ends are trimmed too.
+     */
     private fun bold(text: String): String {
-        val clean = text.replace("*", "").trim()
+        val clean = text.replace("*", "").trim { it.isWhitespace() || it in "​‌‍‎‏⁠﻿" }
         return if (clean.isEmpty()) "" else "*$clean*"
     }
 
     /** Full duty details, used for the 2-hour reminder and "Share on WhatsApp". */
     fun duty(o: Occasion, e: Event, d: Duty, s: Strings, day: LocalDate? = null): String {
         val sb = StringBuilder()
-        sb.append("*").append(d.title).append("*\n")
+        sb.append(bold(d.title)).append('\n')
         if (!e.general && e.name != d.title) sb.append("🎉 ").append(e.name).append('\n')
         val t = d.localTime() ?: e.localTime()
         val dateText = if (day != null) Fmt.date(day, s) else Fmt.dutyWhen(e, d, s)
@@ -89,7 +92,7 @@ object Messages {
         if (list.isEmpty()) return null
         val sb = StringBuilder()
         sb.append(s.greeting).append('\n')
-        sb.append("*").append(s.digestTitle(dayLabel(day, s, morningOnly))).append("*\n")
+        sb.append(bold(s.digestTitle(dayLabel(day, s, morningOnly)))).append('\n')
         sb.append(o.name).append('\n')
 
         val groups = list.groupBy { (e, _, t) -> e.id to t }
@@ -100,9 +103,7 @@ object Messages {
             val heading = if (single) first.title else e.name
             val venue = (if (single) first.venue else "").ifBlank { e.venue }
             sb.append('\n')
-            sb.append("🕐 *")
-            if (timeText != null) sb.append(timeText).append(" · ")
-            sb.append(heading).append("*")
+            sb.append("🕐 ").append(bold(if (timeText != null) "$timeText · $heading" else heading))
             if (venue.isNotBlank()) sb.append(" (").append(venue).append(")")
             sb.append('\n')
             for ((_, d, _) in entries) {
