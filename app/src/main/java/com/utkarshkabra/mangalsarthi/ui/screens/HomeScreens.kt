@@ -85,6 +85,7 @@ import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.appColour
 import com.utkarshkabra.mangalsarthi.i18n.appColourHelp
+import com.utkarshkabra.mangalsarthi.i18n.updateNow
 import com.utkarshkabra.mangalsarthi.reminders.Notifications
 import com.utkarshkabra.mangalsarthi.reminders.ReminderScheduler
 import com.utkarshkabra.mangalsarthi.share.PlanLink
@@ -208,7 +209,7 @@ fun HomeScreen(nav: NavController) {
     val occasions by Repo.occasions.collectAsState()
     val profile by Prefs.profile.collectAsState()
     var showPaste by remember { mutableStateOf(false) }
-    var update by remember { mutableStateOf<Updates.Release?>(null) }
+    val update by Updates.available.collectAsState()
     var needsSetup by remember { mutableStateOf(false) }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -225,11 +226,6 @@ fun HomeScreen(nav: NavController) {
         if (Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(context) && !Prefs.setupGuideSeen) {
             Prefs.setupGuideSeen = true
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        val day = 24 * 60 * 60 * 1000L
-        if (System.currentTimeMillis() - Prefs.lastUpdateCheck > day) {
-            update = Updates.newerThanInstalled()
-            Prefs.lastUpdateCheck = System.currentTimeMillis()
         }
     }
 
@@ -262,7 +258,7 @@ fun HomeScreen(nav: NavController) {
                             Icon(Icons.Default.SystemUpdate, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
                             Text(s.updateAvailable(rel.versionName), Modifier.weight(1f))
-                            TextButton(onClick = { WhatsApp.openUrl(context, PlanLink.APK) }) { Text(s.download) }
+                            TextButton(onClick = { Updates.prompt.value = rel }) { Text(s.updateNow) }
                         }
                     }
                 }

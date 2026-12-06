@@ -196,7 +196,8 @@ fun SettingsScreen(nav: NavController) {
                         if (rel == null) updateText = s.upToDate
                         else {
                             updateText = s.updateAvailable(rel.versionName)
-                            WhatsApp.openUrl(context, PlanLink.APK)
+                            Updates.available.value = rel
+                            Updates.prompt.value = rel
                         }
                     }
                 }) { Text(s.checkUpdates) }
