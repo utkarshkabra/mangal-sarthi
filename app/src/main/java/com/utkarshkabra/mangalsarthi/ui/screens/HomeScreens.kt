@@ -91,6 +91,7 @@ import com.utkarshkabra.mangalsarthi.share.PlanLink
 import com.utkarshkabra.mangalsarthi.share.Updates
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.DutyCard
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
@@ -282,24 +283,11 @@ fun HomeScreen(nav: NavController) {
             if (upcoming.isNotEmpty()) {
                 item { SectionHeader(s.myUpcomingDuties) }
                 items(upcoming, key = { it.occ.id + it.duty.id }) { u ->
-                    ElevatedCard(
-                        Modifier.fillMaxWidth().clickable { nav.navigate(Routes.duty(u.occ.id, u.event.id, u.duty.id)) },
-                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(u.duty.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                Fmt.date(u.day, s) + (u.duty.localTime() ?: u.event.localTime())?.let { " · " + Fmt.time(it, s) }.orEmpty(),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                listOf(u.event.name.takeIf { !u.event.general }, u.duty.venue.ifBlank { u.event.venue }.ifBlank { null }, u.occ.name)
-                                    .filterNotNull().joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    DutyCard(
+                        u.occ, u.event, u.duty, u.occ.personByPhone(profile.phone),
+                        onClick = { nav.navigate(Routes.duty(u.occ.id, u.event.id, u.duty.id)) },
+                        whenText = Fmt.date(u.day, s) + if (occasions.size > 1) " · " + u.occ.name else "",
+                    )
                 }
             }
 
