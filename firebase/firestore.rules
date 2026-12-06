@@ -38,6 +38,13 @@ service cloud.firestore {
         allow delete: if signedIn() && (uid == request.auth.uid || isOwner(id));
       }
 
+      // What each member reports about themselves (seen, samagri ticks, duty status), locked.
+      // Only that member writes it; editors read it to see who has seen the changes.
+      match /status/{uid} {
+        allow read: if isEditor(id) || (signedIn() && uid == request.auth.uid);
+        allow write: if isMember(id) && uid == request.auth.uid;
+      }
+
       // Events, duties, people and vendors (locked).
       match /items/{item} {
         allow read: if isMember(id);

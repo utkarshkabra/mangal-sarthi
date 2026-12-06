@@ -24,6 +24,7 @@ object Repo {
     fun init(context: Context) {
         appContext = context.applicationContext
         dir = File(appContext.filesDir, "occasions").apply { mkdirs() }
+        Snapshots.init(appContext)
         _occasions.value = loadAll()
     }
 
@@ -37,13 +38,36 @@ object Repo {
     /** Saves an edit made on this phone: stamps the time and bumps the plan version, and sends it live if the plan is live. */
     fun saveEdit(o: Occasion) {
         val before = get(o.id)
-        val now = o.copy(updatedAt = System.currentTimeMillis(), version = o.version + 1)
+        val t = System.currentTimeMillis()
+        val now = stampChanges(before, o, t).copy(updatedAt = t, version = o.version + 1)
         write(now)
         Live.push(before, now)
+        // Your own changes are already "seen" by you.
+        Live.noteSeenLocally(o.id)
+    }
+
+    /**
+     * Marks the duties whose details changed for their team (time, place, samagri, people, or their event
+     * moved), so each person can be shown "your duty changed" until they tap "seen". Ticks don't count.
+     */
+    private fun stampChanges(before: Occasion?, now: Occasion, t: Long): Occasion {
+        if (before == null) return now
+        val oldEvents = before.events.associateBy { it.id }
+        val oldDuties = before.events.flatMap { it.duties }.associateBy { it.id }
+        fun core(d: Duty) = d.copy(updatedAt = 0, done = emptyList(), changedAt = 0)
+        fun eventCore(e: Event) = listOf(e.name, e.date, e.time, e.venue, e.general.toString())
+        return now.copy(events = now.events.map { e ->
+            val moved = oldEvents[e.id]?.let { eventCore(it) != eventCore(e) } ?: false
+            e.copy(duties = e.duties.map { d ->
+                val old = oldDuties[d.id]
+                if (old == null || moved || core(old) != core(d)) d.copy(changedAt = t) else d
+            })
+        })
     }
 
     /** Saves exactly as given (used for imports). */
     fun write(o: Occasion) {
+        Snapshots.beforeSave(get(o.id))
         val f = File(dir, "${o.id}.json")
         val tmp = File(dir, "${o.id}.json.tmp")
         tmp.writeText(AppJson.encodeToString(Occasion.serializer(), o))
@@ -52,8 +76,10 @@ object Repo {
         ReminderScheduler.rescheduleAll(appContext)
     }
 
+    /** Removes the aayojan from this phone only. Everyone else keeps their copy. */
     fun delete(id: String) {
-        Live.forget(id)
+        Live.leave(id)
+        Snapshots.delete(id)
         File(dir, "$id.json").delete()
         _occasions.value = _occasions.value.filter { it.id != id }
         ReminderScheduler.rescheduleAll(appContext)

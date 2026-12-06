@@ -116,6 +116,8 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    // Checks live plans every ~15 minutes when the app is closed.
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 }
 
 // Mukta (text) and Yatra One (occasion names), both SIL Open Font License, made for Devanagari.

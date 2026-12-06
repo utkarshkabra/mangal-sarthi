@@ -11,7 +11,9 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.utkarshkabra.mangalsarthi.BuildConfig
+import com.utkarshkabra.mangalsarthi.reminders.ChangeAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,8 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -58,6 +62,7 @@ object Live {
     private const val ITEMS = "items"
     private const val MEMBERS = "members"
     private const val KEYS = "keys"
+    private const val STATUS = "status"
     const val EDIT = "e"
     const val VIEW = "v"
 
@@ -69,6 +74,24 @@ object Live {
     /** Live occasions whose latest copy came from the server, with nothing waiting to be sent. */
     val synced: StateFlow<Set<String>> = _synced.asStateFlow()
 
+    /**
+     * What one member reports about themselves: when they last tapped "seen", the samagri they ticked
+     * and the status of their duties. Only that member can write it; only editors can read it.
+     */
+    @Serializable
+    data class MemberStatus(
+        @SerialName("p") val person: String = "",
+        @SerialName("s") val seenAt: Long = 0,
+        @SerialName("t") val ticks: Map<String, List<String>> = emptyMap(),
+        @SerialName("st") val states: Map<String, String> = emptyMap(),
+        @SerialName("sa") val stateAt: Map<String, Long> = emptyMap(),
+    )
+
+    private val _statuses = MutableStateFlow<Map<String, Map<String, MemberStatus>>>(emptyMap())
+    /** For editors: occasion id to (person id to what that person reported). */
+    val statuses: StateFlow<Map<String, Map<String, MemberStatus>>> = _statuses.asStateFlow()
+
+    private lateinit var appContext: Context
     private var db: FirebaseFirestore? = null
     private var auth: FirebaseAuth? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -83,6 +106,7 @@ object Live {
     fun role(occId: String): String? = _links.value[occId]?.role
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         _links.value = runCatching { AppJson.decodeFromString(linksSerializer, Prefs.liveJson) }.getOrDefault(emptyMap())
         if (BuildConfig.FB_APP_ID.isBlank()) return
         runCatching {
@@ -151,7 +175,111 @@ object Live {
         listeners.remove(occId)?.forEach { it.remove() }
         metaSnaps.remove(occId)
         itemSnaps.remove(occId)
+        _statuses.value = _statuses.value - occId
         if (occId in _links.value) save(occId, null)
+    }
+
+    /** Leaves a live occasion: this phone is no longer a member, and its own status is removed. */
+    fun leave(occId: String) {
+        val uid = auth?.currentUser?.uid
+        val d = db
+        if (d != null && uid != null && occId in _links.value) {
+            val ref = d.collection(OCC).document(occId)
+            runCatching { ref.collection(STATUS).document(uid).delete() }
+            runCatching { ref.collection(MEMBERS).document(uid).delete() }
+        }
+        forget(occId)
+    }
+
+    // ---------- Each member's own status: seen, ticks, duty status ----------
+
+    private val _seenVersion = MutableStateFlow(0)
+    /** Changes whenever "seen" is recorded on this phone, so the screen can update. */
+    val seenVersion: StateFlow<Int> = _seenVersion.asStateFlow()
+
+    /** "देख लिया": the person has seen the latest changes to their duties. Shown to the organiser. */
+    fun markSeen(occId: String) {
+        val latest = Repo.get(occId)?.let { o -> o.personByPhone(Prefs.profile.value.phone)?.let { lastChangeFor(o, it.id) } } ?: 0L
+        Prefs.setSeenAt(occId, maxOf(System.currentTimeMillis(), latest))
+        _seenVersion.value++
+        publishStatus(occId)
+    }
+
+    /** After your own edit there is nothing new for you to see; nothing is sent. */
+    fun noteSeenLocally(occId: String) {
+        if (occId !in _links.value) return
+        Prefs.setSeenAt(occId, maxOf(Prefs.seenAt(occId), System.currentTimeMillis()))
+        _seenVersion.value++
+    }
+
+    /** "हो गया" / "रास्ते में" / "मदद चाहिए" for one of your duties. */
+    fun setDutyState(occId: String, dutyId: String, state: String) {
+        Prefs.setDutyState(dutyId, state, System.currentTimeMillis())
+        publishStatus(occId)
+    }
+
+    /** The newest change to any duty of this person (0 if none is known). */
+    fun lastChangeFor(o: Occasion, personId: String): Long =
+        o.allDuties().filter { personId in it.second.personIds }.maxOfOrNull { it.second.changedAt } ?: 0L
+
+    /** Sends this phone's own status for the occasion, locked like the plan. */
+    fun publishStatus(occId: String) {
+        val d = db ?: return
+        val info = _links.value[occId] ?: return
+        val uid = auth?.currentUser?.uid ?: return
+        val o = Repo.get(occId) ?: return
+        val me = o.personByPhone(Prefs.profile.value.phone) ?: return
+        val myDuties = o.allDuties().map { it.second }.filter { me.id in it.personIds }
+        val status = MemberStatus(
+            person = me.id,
+            seenAt = Prefs.seenAt(occId),
+            ticks = myDuties.associate { it.id to Prefs.ticks(it.id).toList() }.filterValues { it.isNotEmpty() },
+            states = myDuties.mapNotNull { du -> Prefs.dutyState(du.id)?.let { du.id to it.first } }.toMap(),
+            stateAt = myDuties.mapNotNull { du -> Prefs.dutyState(du.id)?.let { du.id to it.second } }.toMap(),
+        )
+        runCatching {
+            val sealed = LiveCrypto.seal(info.key, "$STATUS/$uid", AppJson.encodeToString(MemberStatus.serializer(), status))
+            d.collection(OCC).document(occId).collection(STATUS).document(uid)
+                .set(mapOf("f" to sealed, "u" to FieldValue.serverTimestamp()))
+        }
+    }
+
+    private fun readStatuses(occId: String, snap: QuerySnapshot) {
+        val info = _links.value[occId] ?: return
+        val byPerson = HashMap<String, MemberStatus>()
+        for (doc in snap.documents) {
+            val sealed = doc.getString("f") ?: continue
+            val st = runCatching {
+                AppJson.decodeFromString(MemberStatus.serializer(), LiveCrypto.open(info.key, "$STATUS/${doc.id}", sealed))
+            }.getOrNull() ?: continue
+            if (st.person.isBlank()) continue
+            val old = byPerson[st.person]
+            byPerson[st.person] = if (old == null) st else old.copy(
+                seenAt = maxOf(old.seenAt, st.seenAt),
+                ticks = old.ticks + st.ticks,
+                states = old.states + st.states,
+                stateAt = old.stateAt + st.stateAt,
+            )
+        }
+        _statuses.value = _statuses.value + (occId to byPerson)
+    }
+
+    /** For the background check: fetch every live plan once from the server and raise any alerts. */
+    suspend fun syncOnce() {
+        val d = db ?: return
+        if (_links.value.isEmpty()) return
+        runCatching { online { signIn() } }.getOrElse { return }
+        for (occId in _links.value.keys) {
+            val ref = d.collection(OCC).document(occId)
+            val meta = runCatching { online { ref.get(Source.SERVER).await() } }.getOrNull() ?: continue
+            val items = runCatching { online { ref.collection(ITEMS).get(Source.SERVER).await() } }.getOrNull() ?: continue
+            withContext(Dispatchers.Main) {
+                metaSnaps[occId] = meta
+                itemSnaps[occId] = items
+                rebuild(occId)
+            }
+        }
+        withContext(Dispatchers.Main) { ChangeAlerts.flushAll(appContext) }
     }
 
     private suspend fun signIn(): String {
@@ -216,7 +344,7 @@ object Live {
         val d = db ?: return
         if (occId in listeners) return
         val ref = d.collection(OCC).document(occId)
-        listeners[occId] = listOf(
+        val regs = mutableListOf(
             ref.addSnapshotListener { snap, err ->
                 if (err != null) dropped(occId) else if (snap != null) { metaSnaps[occId] = snap; rebuild(occId) }
             },
@@ -224,6 +352,13 @@ object Live {
                 if (err != null) dropped(occId) else if (snap != null) { itemSnaps[occId] = snap; rebuild(occId) }
             },
         )
+        // Editors also see what each member reported (seen, ticks, status).
+        if (_links.value[occId]?.role == EDIT) {
+            regs += ref.collection(STATUS).addSnapshotListener { snap, err ->
+                if (err == null && snap != null) readStatuses(occId, snap)
+            }
+        }
+        listeners[occId] = regs
     }
 
     /** A listener stopped (no permission yet, or signed out). Try again next time the app comes back. */
@@ -243,6 +378,12 @@ object Live {
         val local = Repo.get(occId)
         val docs = items.documents.map { LiveCodec.Doc(it.id, it.getString("k").orEmpty(), it.get("f")) }
         val built = runCatching { LiveCodec.build(occId, info.key, meta.get("m"), docs, local) }.getOrNull() ?: return
-        if (built != local) Repo.write(built)
+        if (built != local) {
+            Repo.write(built)
+            // The plan just arrived on a phone that joined: let the organiser see this person is in.
+            if (local == null) publishStatus(occId)
+            // Someone else changed the plan: tell the people whose duties changed.
+            if (local != null && ::appContext.isInitialized) runCatching { ChangeAlerts.onChange(appContext, local, built) }
+        }
     }
 }

@@ -61,6 +61,7 @@ import com.utkarshkabra.mangalsarthi.share.PlanLink
 import com.utkarshkabra.mangalsarthi.share.Updates
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.CareSection
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
@@ -240,7 +241,6 @@ fun OccasionSettingsScreen(nav: NavController, occId: String) {
     var families by rememberSaveable { mutableStateOf(o.families.joinToString("\n")) }
     var first by rememberSaveable { mutableStateOf(o.remindFirstMin.toString()) }
     var second by rememberSaveable { mutableStateOf(o.remindSecondMin.toString()) }
-    var confirmDelete by remember { mutableStateOf(false) }
     val changed = name != o.name || host != o.host || families != o.families.joinToString("\n") ||
         first != o.remindFirstMin.toString() || second != o.remindSecondMin.toString()
 
@@ -289,16 +289,10 @@ fun OccasionSettingsScreen(nav: NavController, occId: String) {
                 second, { second = it.filter { c -> c.isDigit() }.take(4) }, label = { Text(s.secondReminder) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(24.dp))
-            OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(s.deleteOccasion, color = MaterialTheme.colorScheme.error)
-            }
+            Spacer(Modifier.height(16.dp))
+            // Restore an earlier plan, hand over, end, or leave. Nobody can wipe the plan off other phones.
+            CareSection(nav, o)
+            Spacer(Modifier.height(16.dp))
         }
-    }
-    if (confirmDelete) {
-        ConfirmDelete(o.name, onConfirm = {
-            Repo.delete(o.id)
-            nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } }
-        }, onDismiss = { confirmDelete = false })
     }
 }

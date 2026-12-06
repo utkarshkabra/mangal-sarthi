@@ -27,6 +27,7 @@ object ReminderScheduler {
     const val KIND_FIRST = 1
     const val KIND_SECOND = 2
     const val KIND_DIGEST = 3
+    const val KIND_START = 4
     const val KIND_TEST = 9
     private const val MAX_ALARMS = 400
     private val DATE_ONLY_TIME: LocalTime = LocalTime.of(8, 0)
@@ -44,6 +45,8 @@ object ReminderScheduler {
         val mine: Boolean,
         /** True when a late-night reminder was moved to 9 PM the evening before. */
         val moved: Boolean,
+        /** Ring like an alarm until "seen" is tapped (only for your own duties). */
+        val loud: Boolean = false,
     )
 
     /** 11 PM to 5 AM: nobody wants a reminder then. */
@@ -60,6 +63,7 @@ object ReminderScheduler {
         val zone = ZoneId.systemDefault()
         fun ms(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
         val out = ArrayList<Planned>()
+        val loudHere = Prefs.loudDuties
         for (o in Repo.occasions.value) {
             val me = o.personByPhone(profile.phone)
             val role = o.roleOf(profile.phone)
@@ -69,6 +73,7 @@ object ReminderScheduler {
             for ((e, d) in o.allDuties()) {
                 val mine = me != null && me.id in d.personIds
                 if (!mine && !digest) continue
+                val loud = mine && (d.loud || d.id in loudHere)
                 val time = d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
                 for (day in d.days()) {
                     val dayStr = day.toString()
@@ -92,11 +97,16 @@ object ReminderScheduler {
                                 movedAdded = true
                             }
                             val at = ms(fire)
-                            if (at > now) out += Planned(code(o.id, d.id, dayStr, kind), at, o.id, e.id, d.id, dayStr, kind, mins, mine, moved)
+                            if (at > now) out += Planned(code(o.id, d.id, dayStr, kind), at, o.id, e.id, d.id, dayStr, kind, mins, mine, moved, loud)
+                        }
+                        // Your own duties also get a call right when they start.
+                        if (mine && !(profile.quietNight && inQuietHours(start.toLocalTime()))) {
+                            val at = ms(start)
+                            if (at > now) out += Planned(code(o.id, d.id, dayStr, KIND_START), at, o.id, e.id, d.id, dayStr, KIND_START, 0, mine, false, loud)
                         }
                     } else {
                         val at = ms(LocalDateTime.of(day, DATE_ONLY_TIME))
-                        if (at > now) out += Planned(code(o.id, d.id, dayStr, KIND_DAY), at, o.id, e.id, d.id, dayStr, KIND_DAY, 0, mine, false)
+                        if (at > now) out += Planned(code(o.id, d.id, dayStr, KIND_DAY), at, o.id, e.id, d.id, dayStr, KIND_DAY, 0, mine, false, loud)
                     }
                 }
             }
@@ -149,6 +159,7 @@ object ReminderScheduler {
                 .putExtra("mins", p.minutesBefore)
                 .putExtra("mine", p.mine)
                 .putExtra("moved", p.moved)
+                .putExtra("loud", p.loud)
             val pi = PendingIntent.getBroadcast(
                 context, p.code, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

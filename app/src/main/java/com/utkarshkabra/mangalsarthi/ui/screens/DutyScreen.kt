@@ -79,7 +79,9 @@ import androidx.navigation.NavController
 import com.utkarshkabra.mangalsarthi.data.Dates
 import com.utkarshkabra.mangalsarthi.data.Duty
 import com.utkarshkabra.mangalsarthi.data.Event
+import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Ids
+import com.utkarshkabra.mangalsarthi.data.Live
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Phones
 import com.utkarshkabra.mangalsarthi.data.Prefs
@@ -102,6 +104,7 @@ import com.utkarshkabra.mangalsarthi.i18n.saveAndShare
 import com.utkarshkabra.mangalsarthi.i18n.secondReminderShort
 import com.utkarshkabra.mangalsarthi.i18n.sendToPerson
 import com.utkarshkabra.mangalsarthi.i18n.tapWhenReady
+import com.utkarshkabra.mangalsarthi.i18n.tickedBy
 import com.utkarshkabra.mangalsarthi.i18n.useOccasionSetting
 import com.utkarshkabra.mangalsarthi.i18n.whoWillDoIt
 import com.utkarshkabra.mangalsarthi.share.Messages
@@ -110,6 +113,8 @@ import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.IconLine
+import com.utkarshkabra.mangalsarthi.ui.components.LoudRow
+import com.utkarshkabra.mangalsarthi.ui.components.MemberLine
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
@@ -120,6 +125,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.TimeField
 import com.utkarshkabra.mangalsarthi.ui.components.WarnPill
 import com.utkarshkabra.mangalsarthi.ui.components.eventLook
 import com.utkarshkabra.mangalsarthi.ui.components.rememberLeaveGuard
+import com.utkarshkabra.mangalsarthi.ui.components.rememberMemberTicks
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
@@ -305,7 +311,10 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(s.statusDone, s.statusOnWay, s.statusNeedHelp).forEach { st ->
                         AssistChip(
-                            onClick = { WhatsApp.chat(context, o.organizerPhone, Messages.status(existing, st, s)) },
+                            onClick = {
+                                Live.setDutyState(o.id, existing.id, st)
+                                WhatsApp.chat(context, o.organizerPhone, Messages.status(existing, st, s))
+                            },
                             label = { Text(st) },
                         )
                     }
@@ -413,7 +422,7 @@ private fun PeoplePicker(o: Occasion, selected: List<String>, onDone: (List<Stri
     var query by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<String>().apply { addAll(selected) } }
     val list = o.people
-        .filter { query.isBlank() || it.name.contains(query, true) || it.nameEn.contains(query, true) || it.phone.contains(query) }
+        .filter { HindiNames.matches(it, query) }
         .sortedWith(compareByDescending<com.utkarshkabra.mangalsarthi.data.Person> { it.id in selected }.thenBy { it.name })
 
     AlertDialog(
@@ -459,7 +468,9 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var ownTicks by remember(d.id) { mutableStateOf(if (canEdit) emptySet() else Prefs.ticks(d.id)) }
-    val done = d.done.toSet() + ownTicks
+    // Organisers also see what the team ticked on their own phones (live plans).
+    val memberTicks = if (canEdit) rememberMemberTicks(o, d) else emptyMap()
+    val done = d.done.toSet() + ownTicks + memberTicks.keys
     val look = eventLook(event.name, MaterialTheme.colorScheme.primary)
     val hasTime = d.localTime() != null || (d.endDate.isBlank() && event.localTime() != null)
     val white = Color.White.copy(alpha = 0.92f)
@@ -470,6 +481,7 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
         } else {
             ownTicks = if (item in ownTicks) ownTicks - item else ownTicks + item
             Prefs.setTicks(d.id, ownTicks)
+            Live.publishStatus(o.id)
         }
     }
 
@@ -520,6 +532,8 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
             }
 
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LoudRow(o, event.id, d, canEdit, mine)
+
                 // ---- Who will do it ----
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ViewLabel(s.whoWillDoIt + " · " + team.size, Modifier.weight(1f))
@@ -536,6 +550,7 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                             if (p.phone.isNotBlank()) Text(Phones.pretty(p.phone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (canEdit) MemberLine(o, d, p)
                         }
                         if (p.phone.isNotBlank()) {
                             RoundAction(Icons.Default.Call, s.call, LeafGreen) { WhatsApp.call(context, p.phone) }
@@ -581,12 +596,17 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
                                 modifier = Modifier.size(26.dp),
                             )
                             Spacer(Modifier.width(12.dp))
-                            Text(
-                                item,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                textDecoration = if (isDone) TextDecoration.LineThrough else null,
-                            )
+                            Column {
+                                Text(
+                                    item,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                                )
+                                memberTicks[item]?.let { names ->
+                                    Text(s.tickedBy(names.joinToString(", ")), style = MaterialTheme.typography.labelSmall, color = LeafGreen)
+                                }
+                            }
                         }
                     }
                 }
@@ -612,7 +632,11 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(s.statusDone, s.statusOnWay, s.statusNeedHelp).forEach { st ->
                             AssistChip(
-                                onClick = { WhatsApp.chat(context, o.organizerPhone, Messages.status(d, st, s)) },
+                                onClick = {
+                                    // Shown to the organiser in the app (live plans), and sent on WhatsApp too.
+                                    Live.setDutyState(o.id, d.id, st)
+                                    WhatsApp.chat(context, o.organizerPhone, Messages.status(d, st, s))
+                                },
                                 label = { Text(st) },
                                 shape = RoundedCornerShape(12.dp),
                             )
@@ -640,5 +664,5 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
 
 @Composable
 private fun ViewLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodyLarge.let { MaterialTheme.typography.titleSmall }, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }

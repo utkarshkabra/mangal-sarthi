@@ -105,6 +105,7 @@ import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.allEvents
 import com.utkarshkabra.mangalsarthi.i18n.chooseEventForDuty
+import com.utkarshkabra.mangalsarthi.i18n.endedNote
 import com.utkarshkabra.mangalsarthi.i18n.filterAll
 import com.utkarshkabra.mangalsarthi.i18n.filterMine
 import com.utkarshkabra.mangalsarthi.i18n.filterNeedsNumber
@@ -130,6 +131,7 @@ import com.utkarshkabra.mangalsarthi.i18n.whatsApp
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.CareMenu
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.CountChip
 import com.utkarshkabra.mangalsarthi.ui.components.DarkStatusIcons
@@ -142,6 +144,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.LiveDot
 import com.utkarshkabra.mangalsarthi.ui.components.LiveLinksDialog
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.MyChangesBanner
 import com.utkarshkabra.mangalsarthi.ui.components.PdfSheet
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
@@ -198,6 +201,8 @@ fun OccasionScreen(nav: NavController, occId: String) {
         },
         bottomBar = {
             Column {
+                // "Your duty changed" until you tap seen (live plans).
+                MyChangesBanner(o, profile.phone) { dutyFilter = DF_MINE; eventFilter = null; tab = TAB_DUTIES }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // Big buttons at the bottom are easy to reach with one hand.
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
@@ -344,6 +349,9 @@ private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, o
     }
     if (canEdit) IconButton(onClick = { nav.navigate(Routes.occSettings(o.id)) }) {
         Icon(Icons.Default.MoreVert, contentDescription = s.settings)
+    } else {
+        // Karyakartas (and everyone once it has ended) can still leave the aayojan.
+        CareMenu(nav, o)
     }
     if (liveDialog) {
         if (live != null) LiveLinksDialog(o, live) { liveDialog = false } else GoLiveDialog(o) { liveDialog = false }
@@ -409,7 +417,8 @@ private fun PlanNote(o: Occasion, canEdit: Boolean) {
     val s = S
     Column {
         Text(s.planVersion(o.version), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!canEdit) Text(s.readOnlyNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (o.ended) Text(s.endedNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        else if (!canEdit) Text(s.readOnlyNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

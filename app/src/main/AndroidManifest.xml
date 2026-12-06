@@ -99,6 +99,11 @@
             android:name=".reminders.ReminderReceiver"
             android:exported="false" />
 
+        <!-- The "seen" button on a change alert or a loud alarm -->
+        <receiver
+            android:name=".reminders.SeenReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".reminders.BootReceiver"
             android:exported="true">

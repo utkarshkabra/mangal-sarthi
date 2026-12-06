@@ -18,12 +18,14 @@ object AppEvents {
     val incomingText = MutableStateFlow<String?>(null)
     data class DutyRef(val occ: String, val event: String, val duty: String)
     val openDuty = MutableStateFlow<DutyRef?>(null)
+    val openOccasion = MutableStateFlow<String?>(null)
 }
 
 class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_DUTY = "com.utkarshkabra.mangalsarthi.OPEN_DUTY"
         const val ACTION_SHARE_TEXT = "com.utkarshkabra.mangalsarthi.SHARE_TEXT"
+        const val ACTION_OPEN_OCCASION = "com.utkarshkabra.mangalsarthi.OPEN_OCCASION"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 val duty = intent.getStringExtra("duty")
                 if (occ != null && ev != null && duty != null) AppEvents.openDuty.value = AppEvents.DutyRef(occ, ev, duty)
             }
+            ACTION_OPEN_OCCASION -> intent.getStringExtra("occ")?.let { AppEvents.openOccasion.value = it }
             Intent.ACTION_VIEW -> {
                 val uri = intent.data
                 if (uri != null && uri.scheme == "content") readFile(uri, null) else AppEvents.incomingText.value = intent.dataString

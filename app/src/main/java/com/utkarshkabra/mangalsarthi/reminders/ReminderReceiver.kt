@@ -19,21 +19,42 @@ import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Langs
+import com.utkarshkabra.mangalsarthi.i18n.loudChannel
+import com.utkarshkabra.mangalsarthi.i18n.loudChannelDesc
+import com.utkarshkabra.mangalsarthi.i18n.nStartNow
+import com.utkarshkabra.mangalsarthi.i18n.seenAction
 import com.utkarshkabra.mangalsarthi.i18n.nDigestTitle
 import com.utkarshkabra.mangalsarthi.i18n.nTomorrowAt
 import com.utkarshkabra.mangalsarthi.share.Messages
 
 object Notifications {
     const val CHANNEL = "duty_reminders"
+    const val LOUD_CHANNEL = "duty_alarms"
 
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val s = Langs.of(Prefs.profile.value.lang)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val ch = NotificationChannel(CHANNEL, s.channelName, NotificationManager.IMPORTANCE_HIGH).apply {
             description = s.channelDesc
             enableVibration(true)
         }
-        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
+        nm.createNotificationChannel(ch)
+        // Loud duties: the phone's alarm sound, played as an alarm so it is heard even when ringing is low.
+        val loud = NotificationChannel(LOUD_CHANNEL, s.loudChannel, NotificationManager.IMPORTANCE_HIGH).apply {
+            description = s.loudChannelDesc
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800)
+            setSound(
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+        }
+        nm.createNotificationChannel(loud)
+        ChangeAlerts.createChannel(context)
     }
 
     fun canPost(context: Context): Boolean =
@@ -112,8 +133,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val prefix = if (mine) "" else "${s.nTeamDuty} · "
         val t = duty.localTime() ?: event.localTime()
         val moved = intent.getBooleanExtra("moved", false)
+        val loud = intent.getBooleanExtra("loud", false)
         val title = when {
             moved -> "🌙 ${s.nTomorrowAt(t?.let { Fmt.time(it, s) } ?: "")}: ${duty.title}"
+            kind == ReminderScheduler.KIND_START -> s.nStartNow(duty.title)
             kind == ReminderScheduler.KIND_DAY -> s.nTodayTitle(duty.title)
             kind == ReminderScheduler.KIND_FIRST -> "⏰ $whenText: ${duty.title}"
             else -> "🔔 $whenText: ${duty.title}"
@@ -145,18 +168,26 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val n = NotificationCompat.Builder(context, Notifications.CHANNEL)
+        val b = NotificationCompat.Builder(context, if (loud) Notifications.LOUD_CHANNEL else Notifications.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(if (shortText.isNotBlank()) "$prefix$shortText" else occ.name)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setSubText(occ.name)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
-            .addAction(0, s.nShare, share)
             .setAutoCancel(true)
-            .build()
+        if (loud) {
+            // Keeps ringing until "seen" is tapped (or 3 minutes pass).
+            b.addAction(0, s.seenAction, SeenReceiver.pending(context, code, null))
+                .setOngoing(true)
+                .setTimeoutAfter(180_000L)
+        } else {
+            b.addAction(0, s.nShare, share)
+        }
+        val n = b.build()
+        if (loud) n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
         post(nm, code, n)
     }
 

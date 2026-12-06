@@ -92,6 +92,7 @@ private fun MainNav() {
     val nav = rememberNavController()
     val incoming by AppEvents.incomingText.collectAsState()
     val openDuty by AppEvents.openDuty.collectAsState()
+    val openOccasion by AppEvents.openOccasion.collectAsState()
     val context = LocalContext.current
     var resumes by remember { mutableIntStateOf(0) }
 
@@ -127,6 +128,13 @@ private fun MainNav() {
     LaunchedEffect(resumes) {
         val n = runCatching { Repo.addHindiNames(Prefs.profile.value.phone) }.getOrDefault(0)
         if (n > 0) Toast.makeText(context, strings.hindiNamesAdded(n), Toast.LENGTH_LONG).show()
+    }
+
+    LaunchedEffect(openOccasion) {
+        openOccasion?.let {
+            nav.navigate(Routes.occ(it)) { launchSingleTop = true }
+            AppEvents.openOccasion.value = null
+        }
     }
 
     LaunchedEffect(openDuty) {

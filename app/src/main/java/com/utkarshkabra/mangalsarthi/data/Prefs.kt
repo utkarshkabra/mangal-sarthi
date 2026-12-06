@@ -83,6 +83,28 @@ object Prefs {
         get() = sp.getString("live", "{}") ?: "{}"
         set(v) { sp.edit().putString("live", v).apply() }
 
+    /** When you last tapped "देख लिया" (seen) for an aayojan's changes. */
+    fun seenAt(occId: String): Long = sp.getLong("seen_$occId", 0L)
+
+    fun setSeenAt(occId: String, at: Long) {
+        sp.edit().putLong("seen_$occId", at).apply()
+    }
+
+    /** Your last status for one of your duties ("हो गया"...), with when you set it. */
+    fun dutyState(dutyId: String): Pair<String, Long>? {
+        val s = sp.getString("state_$dutyId", null) ?: return null
+        return s to sp.getLong("stateAt_$dutyId", 0L)
+    }
+
+    fun setDutyState(dutyId: String, state: String, at: Long) {
+        sp.edit().putString("state_$dutyId", state).putLong("stateAt_$dutyId", at).apply()
+    }
+
+    /** Duties whose reminders you chose to make ring like an alarm on this phone. */
+    var loudDuties: Set<String>
+        get() = sp.getStringSet("loudDuties", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp.edit().putStringSet("loudDuties", v).apply() }
+
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }

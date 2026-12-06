@@ -34,6 +34,8 @@ data class Occasion(
     @SerialName("x") val deleted: List<String> = emptyList(),
     @SerialName("r1") val remindFirstMin: Int = 120,
     @SerialName("r2") val remindSecondMin: Int = 60,
+    /** The organiser ended the aayojan after its last day: everyone keeps it, read-only. */
+    @SerialName("end") val ended: Boolean = false,
 ) {
     fun person(id: String): Person? = people.firstOrNull { it.id == id }
 
@@ -45,9 +47,15 @@ data class Occasion(
         return personByPhone(phone)?.role ?: -1
     }
 
-    /** For a live occasion the invite link decides (editor or view link); otherwise the person's role in the plan. */
+    /**
+     * For a live occasion the invite link decides (editor or view link); otherwise the person's role in the plan.
+     * Nobody edits an aayojan that has ended.
+     */
     fun canEdit(phone: String): Boolean =
-        Live.role(id)?.let { it == Live.EDIT } ?: (organizerPhone.isBlank() || roleOf(phone) >= Role.COLLABORATOR)
+        !ended && (Live.role(id)?.let { it == Live.EDIT } ?: (organizerPhone.isBlank() || roleOf(phone) >= Role.COLLABORATOR))
+
+    /** This phone's owner is the organiser (or the plan has no organiser yet). */
+    fun isOrganiser(phone: String): Boolean = organizerPhone.isBlank() || (phone.isNotBlank() && phone == organizerPhone)
 
     /** First and last date across all events and duties, for display. */
     fun dateRange(): Pair<LocalDate, LocalDate>? {
@@ -96,6 +104,10 @@ data class Duty(
     @SerialName("r2") val remindSecondMin: Int? = null,
     /** Samagri items already arranged (ticked on the duty page). */
     @SerialName("dn") val done: List<String> = emptyList(),
+    /** Reminders for this duty ring like an alarm until the person taps "seen". */
+    @SerialName("al") val loud: Boolean = false,
+    /** When something that matters to its team last changed (not samagri ticks). Used for "seen". */
+    @SerialName("ch") val changedAt: Long = 0,
 ) {
     fun startDate(): LocalDate? = Dates.parseDate(date)
     fun endDateOrStart(): LocalDate? = Dates.parseDate(endDate) ?: startDate()
