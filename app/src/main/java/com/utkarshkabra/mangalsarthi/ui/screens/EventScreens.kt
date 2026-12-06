@@ -1,5 +1,6 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,10 +71,12 @@ import com.utkarshkabra.mangalsarthi.ui.components.EventStatus
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.IconLine
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.components.TimeField
 import com.utkarshkabra.mangalsarthi.ui.components.eventLook
+import com.utkarshkabra.mangalsarthi.ui.components.rememberLeaveGuard
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
 import com.utkarshkabra.mangalsarthi.ui.theme.skinBrush
@@ -152,13 +155,21 @@ fun EventScreen(nav: NavController, occId: String, eventId: String) {
         Repo.upsertEvent(o.id, base.copy(name = name.trim(), date = date, time = time, venue = venue.trim(), notes = notes.trim()))
         if (existing == null) nav.navigate(Routes.event(o.id, base.id)) { popUpTo(Routes.occ(o.id)) } else editing = false
     }
+    // A new, still empty event can be left without asking.
+    val dirty = canEdit && if (existing == null) name.isNotBlank() else changed
+    val back = rememberLeaveGuard(dirty, name.isNotBlank(), onSave = { save() }) {
+        if (existing != null) editing = false else nav.popBackStack()
+    }
+    // Phone's back button while editing with nothing changed: back to the read view, not out of the screen.
+    BackHandler(enabled = existing != null && !dirty) { editing = false }
 
     Scaffold(
+        bottomBar = { if (canEdit) SaveBar(s.save, enabled = changed && name.isNotBlank(), onSave = { save() }) },
         topBar = {
             MsTopBar(
                 title = if (existing == null) s.newEvent else existing.name,
                 subtitle = o.name,
-                onBack = { if (existing != null) editing = false else nav.popBackStack() },
+                onBack = back,
                 actions = {
                     if (canEdit && existing != null) IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Default.Delete, contentDescription = s.deleteEvent)
@@ -168,7 +179,7 @@ fun EventScreen(nav: NavController, occId: String, eventId: String) {
         },
     ) { pad ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad).imePadding(),
+            Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -182,11 +193,6 @@ fun EventScreen(nav: NavController, occId: String, eventId: String) {
                 }
                 item { OutlinedTextField(venue, { venue = it }, label = { Text(s.venue) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(notes, { notes = it }, label = { Text(s.notes) }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
-                if (changed) item {
-                    Button(onClick = { save() }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                        Text(s.save, style = MaterialTheme.typography.titleMedium)
-                    }
-                }
             } else if (existing != null) {
                 item {
                     Column {

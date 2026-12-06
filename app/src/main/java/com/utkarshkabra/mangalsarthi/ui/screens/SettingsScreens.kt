@@ -63,8 +63,10 @@ import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.components.SkinPicker
+import com.utkarshkabra.mangalsarthi.ui.components.rememberLeaveGuard
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import kotlinx.coroutines.launch
@@ -239,10 +241,36 @@ fun OccasionSettingsScreen(nav: NavController, occId: String) {
     var first by rememberSaveable { mutableStateOf(o.remindFirstMin.toString()) }
     var second by rememberSaveable { mutableStateOf(o.remindSecondMin.toString()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val changed = name != o.name || host != o.host || families != o.families.joinToString("\n") ||
+        first != o.remindFirstMin.toString() || second != o.remindSecondMin.toString()
 
-    Scaffold(topBar = { MsTopBar(s.settings, subtitle = o.name, onBack = { nav.popBackStack() }) }) { pad ->
+    fun save() {
+        val oldFamilies = o.families
+        val newFamilies = families.lines().map { it.trim() }.filter { it.isNotBlank() }
+        Repo.update(o.id) { cur ->
+            // Renaming a family side updates the duties tagged with it.
+            val rename = oldFamilies.zip(newFamilies).filter { (a, b) -> a != b }.toMap()
+            cur.copy(
+                name = name.trim(),
+                host = host.trim(),
+                families = newFamilies,
+                remindFirstMin = first.toIntOrNull() ?: 120,
+                remindSecondMin = second.toIntOrNull() ?: 60,
+                events = if (rename.isEmpty()) cur.events else cur.events.map { e ->
+                    e.copy(duties = e.duties.map { d -> rename[d.family]?.let { d.copy(family = it, updatedAt = System.currentTimeMillis()) } ?: d })
+                },
+            )
+        }
+        nav.popBackStack()
+    }
+    val back = rememberLeaveGuard(changed, name.isNotBlank(), onSave = { save() }) { nav.popBackStack() }
+
+    Scaffold(
+        topBar = { MsTopBar(s.settings, subtitle = o.name, onBack = back) },
+        bottomBar = { SaveBar(s.save, enabled = changed && name.isNotBlank(), onSave = { save() }) },
+    ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OutlinedTextField(name, { name = it }, label = { Text(s.occasionName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -261,29 +289,6 @@ fun OccasionSettingsScreen(nav: NavController, occId: String) {
                 second, { second = it.filter { c -> c.isDigit() }.take(4) }, label = { Text(s.secondReminder) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
             )
-            Button(
-                onClick = {
-                    val oldFamilies = o.families
-                    val newFamilies = families.lines().map { it.trim() }.filter { it.isNotBlank() }
-                    Repo.update(o.id) { cur ->
-                        // Renaming a family side updates the duties tagged with it.
-                        val rename = oldFamilies.zip(newFamilies).filter { (a, b) -> a != b }.toMap()
-                        cur.copy(
-                            name = name.trim(),
-                            host = host.trim(),
-                            families = newFamilies,
-                            remindFirstMin = first.toIntOrNull() ?: 120,
-                            remindSecondMin = second.toIntOrNull() ?: 60,
-                            events = if (rename.isEmpty()) cur.events else cur.events.map { e ->
-                                e.copy(duties = e.duties.map { d -> rename[d.family]?.let { d.copy(family = it, updatedAt = System.currentTimeMillis()) } ?: d })
-                            },
-                        )
-                    }
-                    nav.popBackStack()
-                },
-                enabled = name.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text(s.save) }
             Spacer(Modifier.height(24.dp))
             OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(s.deleteOccasion, color = MaterialTheme.colorScheme.error)

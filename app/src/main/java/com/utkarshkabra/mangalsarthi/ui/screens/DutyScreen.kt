@@ -1,5 +1,6 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +98,7 @@ import com.utkarshkabra.mangalsarthi.i18n.reminderOwn
 import com.utkarshkabra.mangalsarthi.i18n.reminderSummary
 import com.utkarshkabra.mangalsarthi.i18n.reminderWhereHelp
 import com.utkarshkabra.mangalsarthi.i18n.samagri
+import com.utkarshkabra.mangalsarthi.i18n.saveAndShare
 import com.utkarshkabra.mangalsarthi.i18n.secondReminderShort
 import com.utkarshkabra.mangalsarthi.i18n.sendToPerson
 import com.utkarshkabra.mangalsarthi.i18n.tapWhenReady
@@ -111,11 +113,13 @@ import com.utkarshkabra.mangalsarthi.ui.components.IconLine
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
+import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.components.TimeField
 import com.utkarshkabra.mangalsarthi.ui.components.WarnPill
 import com.utkarshkabra.mangalsarthi.ui.components.eventLook
+import com.utkarshkabra.mangalsarthi.ui.components.rememberLeaveGuard
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
@@ -158,20 +162,53 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
         return
     }
 
+    // Samagri typed in the box but not yet added with + is saved too.
+    val pending = newItem.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }
+    val allItems = items.toList() + pending
     val current = base.copy(
         title = title.trim(), date = date, endDate = if (repeat) endDate else "", time = time,
-        venue = venue.trim(), family = family, notes = notes.trim(), items = items.toList(), personIds = team.toList(),
+        venue = venue.trim(), family = family, notes = notes.trim(), items = allItems, personIds = team.toList(),
         remindFirstMin = r1, remindSecondMin = r2,
-        done = base.done.filter { it in items },
+        done = base.done.filter { it in allItems },
     )
     val changed = existing == null || current != existing.copy(updatedAt = current.updatedAt)
+    val canSave = title.isNotBlank()
+    // A new, still empty duty can be left without asking.
+    val dirty = canEdit && if (existing == null) title.isNotBlank() || allItems.isNotEmpty() || team.isNotEmpty() else changed
+
+    fun save() {
+        Repo.upsertDuty(o.id, event.id, current)
+        items.clear(); items.addAll(allItems); newItem = ""
+        if (existing != null) editing = false else nav.popBackStack()
+    }
+    val back = rememberLeaveGuard(dirty, canSave, onSave = { save() }) {
+        if (existing != null) editing = false else nav.popBackStack()
+    }
+    // Phone's back button while editing with nothing changed: back to the read view, not out of the screen.
+    BackHandler(enabled = existing != null && !dirty) { editing = false }
 
     Scaffold(
+        bottomBar = {
+            if (canEdit) {
+                SaveBar(
+                    s.save,
+                    enabled = changed && canSave,
+                    onSave = { save() },
+                    leading = {
+                        // Saves first if needed, then sends the duty as it now stands.
+                        if (existing != null) RoundAction(Icons.AutoMirrored.Filled.Chat, s.saveAndShare, WhatsAppGreen, size = 50.dp) {
+                            val toSend = if (changed && canSave) current.also { save() } else existing
+                            WhatsApp.share(context, Messages.duty(o, event, toSend, s))
+                        }
+                    },
+                )
+            }
+        },
         topBar = {
             MsTopBar(
                 title = if (existing == null) s.newDuty else existing.title,
                 subtitle = if (event.general) o.name else event.name,
-                onBack = { if (existing != null) editing = false else nav.popBackStack() },
+                onBack = back,
                 actions = {
                     if (existing != null) IconButton(onClick = { WhatsApp.share(context, Messages.duty(o, event, existing, s)) }) {
                         Icon(Icons.Default.Share, contentDescription = s.shareDuty)
@@ -184,7 +221,7 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
         },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (canEdit) {
@@ -257,16 +294,6 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
                     }, enabled = newItem.isNotBlank()) { Icon(Icons.Default.Add, contentDescription = s.add) }
                 }
                 OutlinedTextField(notes, { notes = it }, label = { Text(s.notes) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                if (changed) {
-                    Button(
-                        onClick = {
-                            Repo.upsertDuty(o.id, event.id, current)
-                            if (existing != null) editing = false else nav.popBackStack()
-                        },
-                        enabled = title.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text(s.save, style = MaterialTheme.typography.titleMedium) }
-                }
             } else if (notes.isNotBlank()) {
                 Text("📝 $notes", style = MaterialTheme.typography.bodyLarge)
             }
@@ -284,16 +311,7 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
                     }
                 }
             }
-            if (existing != null) {
-                OutlinedButton(
-                    onClick = { WhatsApp.share(context, Messages.duty(o, event, existing, s)) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null)
-                    Text(" " + s.shareDuty)
-                }
-            }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -622,5 +640,5 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
 
 @Composable
 private fun ViewLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+    Text(text, style = MaterialTheme.typography.bodyLarge.let { MaterialTheme.typography.titleSmall }, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
