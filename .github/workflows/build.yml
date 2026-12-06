@@ -44,6 +44,7 @@ jobs:
           MS_KEYSTORE_PASSWORD: ${{ secrets.MS_KEYSTORE_PASSWORD }}
           MS_KEY_ALIAS: ${{ secrets.MS_KEY_ALIAS }}
           MS_KEY_PASSWORD: ${{ secrets.MS_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -o pipefail
           gradle --no-daemon --stacktrace assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
