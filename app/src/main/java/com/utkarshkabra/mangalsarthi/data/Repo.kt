@@ -100,6 +100,35 @@ object Repo {
         o.copy(people = list)
     }
 
+    /**
+     * Once for each occasion: people saved with only an English name get a Hindi one ("Ramesh Sharma" ->
+     * "रमेश जी शर्मा"), and the English stays as their English name. Only a phone that can edit the plan
+     * does this, so the names reach everyone with the next plan it shares. Returns how many were written.
+     */
+    fun addHindiNames(myPhone: String): Int {
+        if (myPhone.isBlank()) return 0
+        val done = Prefs.hindiNamesDone
+        val nowDone = done.toMutableSet()
+        var count = 0
+        for (o in _occasions.value) {
+            if (o.id in done || !o.canEdit(myPhone)) continue
+            nowDone += o.id
+            val now = System.currentTimeMillis()
+            var changed = 0
+            val people = o.people.map { p ->
+                val hindi = HindiNames.fromEnglish(p.name) ?: return@map p
+                changed++
+                p.copy(name = hindi, nameEn = p.nameEn.ifBlank { p.name.trim() }, updatedAt = now)
+            }
+            if (changed > 0) {
+                saveEdit(o.copy(people = people))
+                count += changed
+            }
+        }
+        if (nowDone != done) Prefs.hindiNamesDone = nowDone
+        return count
+    }
+
     fun deletePerson(occId: String, personId: String) = update(occId) { o ->
         o.copy(
             people = o.people.filter { it.id != personId },

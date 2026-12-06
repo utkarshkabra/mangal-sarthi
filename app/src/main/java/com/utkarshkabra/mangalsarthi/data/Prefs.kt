@@ -68,6 +68,11 @@ object Prefs {
         sp.edit().putStringSet("tick_$dutyId", items).apply()
     }
 
+    /** Occasions whose English-only names have been written in Hindi once. */
+    var hindiNamesDone: Set<String>
+        get() = sp.getStringSet("hindiNamesDone", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp.edit().putStringSet("hindiNamesDone", v).apply() }
+
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }
