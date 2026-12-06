@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Ids
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Person
@@ -99,7 +100,7 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, se
     var pickingMany by remember { mutableStateOf(false) }
 
     val pickOne = rememberSystemContactPicker { c ->
-        editing = o.personByPhone(c.phone) ?: Person(Ids.new(), c.name, phone = c.phone)
+        editing = o.personByPhone(c.phone) ?: HindiNames.newPerson(c.name, c.phone)
     }
     // If contacts are not allowed, picking one at a time still works without the permission.
     val permissionLauncher = rememberContactsPermission { granted -> if (granted) pickingMany = true else pickOne() }
@@ -212,7 +213,7 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, se
     }
     if (pickingMany) {
         ContactPickerDialog(o, onDismiss = { pickingMany = false }) { chosen ->
-            Repo.upsertPeople(o.id, chosen.map { Person(Ids.new(), it.name, phone = it.phone) })
+            Repo.upsertPeople(o.id, chosen.map { HindiNames.newPerson(it.name, it.phone) })
             Toast.makeText(context, s.peopleAdded(chosen.size), Toast.LENGTH_SHORT).show()
             pickingMany = false
         }
@@ -236,8 +237,8 @@ fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -
     // Fill the number from a contact; the name typed in the plan stays as it is.
     val onContact: (PhoneContact) -> Unit = { c ->
         phone = c.phone
-        if (name.isBlank()) name = c.name
-        if (nameEn.isBlank() && c.name.any { it in 'A'..'Z' || it in 'a'..'z' }) nameEn = c.name
+        if (name.isBlank()) name = HindiNames.fromEnglish(c.name) ?: c.name
+        if (nameEn.isBlank() && HindiNames.hasLatin(c.name)) nameEn = c.name
     }
     val systemPicker = rememberSystemContactPicker(onContact)
     val openContacts: () -> Unit = { if (hasContactsPermission(context)) pickingNumber = true else systemPicker() }

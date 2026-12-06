@@ -2,6 +2,7 @@ package com.utkarshkabra.mangalsarthi.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.LocalStrings
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.hindiNamesAdded
 import com.utkarshkabra.mangalsarthi.i18n.importCut
 import com.utkarshkabra.mangalsarthi.share.PlanLink
 import com.utkarshkabra.mangalsarthi.share.Updates
@@ -107,6 +109,13 @@ private fun MainNav() {
     // Every time the app comes to the front, see whether a newer version is out (at most every 30 minutes).
     val updatePrompt by Updates.prompt.collectAsState()
     LaunchedEffect(resumes) { Updates.checkOnOpen() }
+
+    // Names saved only in English get a Hindi one, once for each occasion this phone can edit.
+    val strings = S
+    LaunchedEffect(resumes) {
+        val n = runCatching { Repo.addHindiNames(Prefs.profile.value.phone) }.getOrDefault(0)
+        if (n > 0) Toast.makeText(context, strings.hindiNamesAdded(n), Toast.LENGTH_LONG).show()
+    }
 
     LaunchedEffect(openDuty) {
         openDuty?.let {

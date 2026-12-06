@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Ids
 import com.utkarshkabra.mangalsarthi.data.Person
 import com.utkarshkabra.mangalsarthi.data.Phones
@@ -91,7 +92,7 @@ fun PasteListScreen(nav: NavController, occId: String) {
                 item {
                     Button(
                         onClick = {
-                            Repo.upsertPeople(o.id, toAdd.map { Person(Ids.new(), it.name.ifBlank { it.phone }, phone = it.phone) })
+                            Repo.upsertPeople(o.id, toAdd.map { if (it.name.isBlank()) Person(Ids.new(), it.phone, phone = it.phone) else HindiNames.newPerson(it.name, it.phone) })
                             nav.popBackStack()
                         },
                         enabled = toAdd.isNotEmpty(),
