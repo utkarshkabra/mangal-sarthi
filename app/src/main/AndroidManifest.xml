@@ -10,7 +10,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only to tick many contacts at once when adding karyakartas. Read on the phone, never sent anywhere. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- Only used to check GitHub for a newer version of the app. No plan data is ever sent. -->
+    <!-- Checks GitHub for a newer version of the app, and live sync for plans the organiser makes live.
+         Live plans are locked on the phone before they are sent; the key never leaves the members' phones. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only to open Android's installer for a Mangal Sarthi update the app downloaded itself. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -59,6 +60,11 @@
                 <data
                     android:host="utkarshkabra.github.io"
                     android:pathPrefix="/mangal-sarthi/p"
+                    android:scheme="https" />
+                <!-- A live plan's invite link -->
+                <data
+                    android:host="utkarshkabra.github.io"
+                    android:pathPrefix="/mangal-sarthi/j"
                     android:scheme="https" />
             </intent-filter>
 

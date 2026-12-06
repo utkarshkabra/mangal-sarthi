@@ -78,6 +78,11 @@ object Prefs {
         get() = sp.getStringSet("englishNamesDone", emptySet())?.toSet() ?: emptySet()
         set(v) { sp.edit().putStringSet("englishNamesDone", v).apply() }
 
+    /** Live occasions this phone follows: their keys and role (see [Live]). Stays on this phone. */
+    var liveJson: String
+        get() = sp.getString("live", "{}") ?: "{}"
+        set(v) { sp.edit().putString("live", v).apply() }
+
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }

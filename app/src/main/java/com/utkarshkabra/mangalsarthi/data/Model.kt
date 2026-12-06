@@ -45,7 +45,9 @@ data class Occasion(
         return personByPhone(phone)?.role ?: -1
     }
 
-    fun canEdit(phone: String): Boolean = organizerPhone.isBlank() || roleOf(phone) >= Role.COLLABORATOR
+    /** For a live occasion the invite link decides (editor or view link); otherwise the person's role in the plan. */
+    fun canEdit(phone: String): Boolean =
+        Live.role(id)?.let { it == Live.EDIT } ?: (organizerPhone.isBlank() || roleOf(phone) >= Role.COLLABORATOR)
 
     /** First and last date across all events and duties, for display. */
     fun dateRange(): Pair<LocalDate, LocalDate>? {

@@ -28,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.utkarshkabra.mangalsarthi.AppEvents
+import com.utkarshkabra.mangalsarthi.data.Live
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.PlanOps
 import com.utkarshkabra.mangalsarthi.data.Prefs
@@ -37,8 +38,10 @@ import com.utkarshkabra.mangalsarthi.i18n.LocalStrings
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.hindiNamesAdded
 import com.utkarshkabra.mangalsarthi.i18n.importCut
+import com.utkarshkabra.mangalsarthi.share.LiveLink
 import com.utkarshkabra.mangalsarthi.share.PlanLink
 import com.utkarshkabra.mangalsarthi.share.Updates
+import com.utkarshkabra.mangalsarthi.ui.components.LiveJoinDialog
 import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CreateFromTemplateScreen
@@ -101,10 +104,19 @@ private fun MainNav() {
         delay(600) // Android only lets the app read the clipboard once its window has focus
         if (AppEvents.incomingText.value != null) return@LaunchedEffect
         val text = Clip.newPlanText(context) ?: return@LaunchedEffect
+        // A live invite link: offer to join unless this phone already follows that plan with the same or more rights.
+        LiveLink.find(text)?.let { link ->
+            val mine = Live.role(link.occId)
+            if (mine == null || (mine == Live.VIEW && link.role == Live.EDIT)) AppEvents.incomingText.value = text
+            return@LaunchedEffect
+        }
         val plan = PlanLink.findIn(text) ?: return@LaunchedEffect
         val local = Repo.get(plan.id)
         if (local == null || PlanOps.merge(local, plan) != local) AppEvents.incomingText.value = text
     }
+
+    // Live plans: reconnect whenever the app comes back (after a phone restart or a lost connection).
+    LaunchedEffect(resumes) { Live.ensureStarted() }
 
     // Every time the app comes to the front, see whether a newer version is out (at most every 30 minutes).
     val updatePrompt by Updates.prompt.collectAsState()
@@ -124,7 +136,17 @@ private fun MainNav() {
         }
     }
 
-    if (incoming != null) {
+    val liveInvite = remember(incoming) { LiveLink.find(incoming) }
+    if (incoming != null && liveInvite != null) {
+        LiveJoinDialog(
+            liveInvite,
+            onOpen = { occId ->
+                AppEvents.incomingText.value = null
+                nav.navigate(Routes.occ(occId)) { launchSingleTop = true }
+            },
+            onDismiss = { AppEvents.incomingText.value = null },
+        )
+    } else if (incoming != null) {
         ImportDialog(
             text = incoming,
             onOpen = { occId ->
@@ -225,7 +247,7 @@ private object Clip {
         } else {
             lastStamp = desc.timestamp
             val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-            text?.takeIf { PlanLink.looksLikePlan(it) }
+            text?.takeIf { PlanLink.looksLikePlan(it) || LiveLink.looksLikeLink(it) }
         }
     } catch (_: Exception) {
         null

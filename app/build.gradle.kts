@@ -11,6 +11,26 @@ plugins {
 // CI passes the run number so every build has a higher version than the last one.
 val buildNumber: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
+// Firebase settings for live sync. CI passes the google-services.json from the GOOGLE_SERVICES_JSON secret,
+// so it is never in this public repo. Without it the app builds as before and live sync is simply off.
+val firebase: Map<String, String> = run {
+    val text = System.getenv("GOOGLE_SERVICES_JSON")?.takeIf { it.isNotBlank() }
+        ?: file("google-services.json").takeIf { it.exists() }?.readText()
+        ?: return@run emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val json = groovy.json.JsonSlurper().parseText(text) as Map<String, Any?>
+    val project = json["project_info"] as Map<String, Any?>
+    val client = (json["client"] as List<Map<String, Any?>>).first { c ->
+        val info = c["client_info"] as Map<String, Any?>
+        (info["android_client_info"] as Map<String, Any?>)["package_name"] == "com.utkarshkabra.mangalsarthi"
+    }
+    mapOf(
+        "projectId" to project["project_id"].toString(),
+        "appId" to (client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"].toString(),
+        "apiKey" to ((client["api_key"] as List<Map<String, Any?>>).first()["current_key"]).toString(),
+    )
+}
+
 android {
     namespace = "com.utkarshkabra.mangalsarthi"
     compileSdk = 36
@@ -21,6 +41,9 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+        buildConfigField("String", "FB_PROJECT_ID", "\"${firebase["projectId"].orEmpty()}\"")
+        buildConfigField("String", "FB_APP_ID", "\"${firebase["appId"].orEmpty()}\"")
+        buildConfigField("String", "FB_API_KEY", "\"${firebase["apiKey"].orEmpty()}\"")
     }
 
     signingConfigs {
@@ -88,6 +111,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    // Live sync (Firestore) and the anonymous phone ID that the access rules check.
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 }
 
 // Mukta (text) and Yatra One (occasion names), both SIL Open Font License, made for Devanagari.

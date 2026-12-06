@@ -34,8 +34,13 @@ object Repo {
 
     fun get(id: String): Occasion? = _occasions.value.firstOrNull { it.id == id }
 
-    /** Saves an edit made on this phone: stamps the time and bumps the plan version. */
-    fun saveEdit(o: Occasion) = write(o.copy(updatedAt = System.currentTimeMillis(), version = o.version + 1))
+    /** Saves an edit made on this phone: stamps the time and bumps the plan version, and sends it live if the plan is live. */
+    fun saveEdit(o: Occasion) {
+        val before = get(o.id)
+        val now = o.copy(updatedAt = System.currentTimeMillis(), version = o.version + 1)
+        write(now)
+        Live.push(before, now)
+    }
 
     /** Saves exactly as given (used for imports). */
     fun write(o: Occasion) {
@@ -48,6 +53,7 @@ object Repo {
     }
 
     fun delete(id: String) {
+        Live.forget(id)
         File(dir, "$id.json").delete()
         _occasions.value = _occasions.value.filter { it.id != id }
         ReminderScheduler.rescheduleAll(appContext)

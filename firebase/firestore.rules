@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// Access rules for Mangal Sarthi live plans. Paste into Firebase console -> Firestore -> Rules -> Publish.
+//
+// The plan itself is locked on the phones before it is sent, so the server only ever holds scrambled text.
+// These rules decide who may read and write that scrambled text:
+//   - a phone joins an occasion by proving it has the editor link's secret (can edit) or the view link's secret (can read);
+//   - the owner (the phone that made the plan live) keeps both secrets in a document only it can read.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function occasion(id) { return get(/databases/$(database)/documents/occ/$(id)); }
+    function membership(id) { return /databases/$(database)/documents/occ/$(id)/members/$(request.auth.uid); }
+    function isOwner(id) { return signedIn() && occasion(id).data.o == request.auth.uid; }
+    function isMember(id) { return signedIn() && exists(membership(id)); }
+    function isEditor(id) { return isMember(id) && get(membership(id)).data.r == 'e'; }
+    function secrets(id) { return get(/databases/$(database)/documents/occ/$(id)/keys/k).data; }
+
+    match /occ/{id} {
+      allow read: if isMember(id);
+      allow create: if signedIn() && request.resource.data.o == request.auth.uid;
+      allow update: if (isOwner(id) || isEditor(id)) && request.resource.data.o == resource.data.o;
+      allow delete: if isOwner(id);
+
+      // The two link secrets. Only the owner's phone can read or change them.
+      match /keys/{doc} {
+        allow read, write: if isOwner(id);
+      }
+
+      // One document per phone that joined: its role ('e' edit / 'v' view) and the secret it proved.
+      match /members/{uid} {
+        allow read: if signedIn() && (uid == request.auth.uid || isOwner(id));
+        allow create, update: if signedIn() && uid == request.auth.uid && (
+          (request.resource.data.r == 'e' && (isOwner(id) || request.resource.data.s == secrets(id).e)) ||
+          (request.resource.data.r == 'v' && request.resource.data.s == secrets(id).v)
+        );
+        allow delete: if signedIn() && (uid == request.auth.uid || isOwner(id));
+      }
+
+      // Events, duties, people and vendors (locked).
+      match /items/{item} {
+        allow read: if isMember(id);
+        allow write: if isEditor(id);
+      }
+    }
+  }
+}

@@ -17,3 +17,6 @@ keystore.properties
 
 # fonts are downloaded at build time (see app/build.gradle.kts)
 /app/src/main/res/font/
+
+# Firebase settings come from the GOOGLE_SERVICES_JSON secret in CI
+google-services.json

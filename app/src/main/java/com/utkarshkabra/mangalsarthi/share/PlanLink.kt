@@ -1,6 +1,7 @@
 package com.utkarshkabra.mangalsarthi.share
 
 import com.utkarshkabra.mangalsarthi.data.AppJson
+import com.utkarshkabra.mangalsarthi.data.Live
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.PlanOps
 import com.utkarshkabra.mangalsarthi.data.Prefs
@@ -109,6 +110,7 @@ object PlanLink {
             val merged = PlanOps.merge(local, incoming)
             if (merged == local) ImportResult.SAME_OR_OLDER else {
                 Repo.write(merged)
+                Live.push(local, merged)   // a plan file opened on a live plan's editor phone goes out to everyone
                 ImportResult.UPDATED
             }
         }

@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Home
@@ -92,6 +94,7 @@ import com.utkarshkabra.mangalsarthi.data.Dates
 import com.utkarshkabra.mangalsarthi.data.Duty
 import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Ids
+import com.utkarshkabra.mangalsarthi.data.Live
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Person
 import com.utkarshkabra.mangalsarthi.data.Phones
@@ -107,6 +110,10 @@ import com.utkarshkabra.mangalsarthi.i18n.filterMine
 import com.utkarshkabra.mangalsarthi.i18n.filterNeedsNumber
 import com.utkarshkabra.mangalsarthi.i18n.filterNoOne
 import com.utkarshkabra.mangalsarthi.i18n.fullDay
+import com.utkarshkabra.mangalsarthi.i18n.liveLinksMenu
+import com.utkarshkabra.mangalsarthi.i18n.liveLinksMenuHelp
+import com.utkarshkabra.mangalsarthi.i18n.liveMenu
+import com.utkarshkabra.mangalsarthi.i18n.liveMenuHelp
 import com.utkarshkabra.mangalsarthi.i18n.morningOnly
 import com.utkarshkabra.mangalsarthi.i18n.noDate
 import com.utkarshkabra.mangalsarthi.i18n.noEvents
@@ -130,6 +137,9 @@ import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.DayChip
 import com.utkarshkabra.mangalsarthi.ui.components.DutyCard
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
+import com.utkarshkabra.mangalsarthi.ui.components.GoLiveDialog
+import com.utkarshkabra.mangalsarthi.ui.components.LiveDot
+import com.utkarshkabra.mangalsarthi.ui.components.LiveLinksDialog
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.PdfSheet
@@ -287,17 +297,35 @@ private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, o
     val s = S
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    var liveDialog by remember { mutableStateOf(false) }
+    val links by Live.links.collectAsState()
+    val live = links[o.id]
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.Share, contentDescription = s.share) }
+        if (live != null) LiveDot(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp))
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (canEdit) {
+            // A live plan is shared once with its two links; the plan file is no longer needed.
+            if (live != null) {
+                DropdownMenuItem(
+                    text = { Column { Text(s.liveLinksMenu, fontWeight = FontWeight.SemiBold); Text(s.liveLinksMenuHelp, style = MaterialTheme.typography.bodySmall) } },
+                    leadingIcon = { Icon(Icons.Default.CloudDone, contentDescription = null, tint = LeafGreen) },
+                    onClick = { menu = false; liveDialog = true },
+                )
+            } else if (canEdit && Live.available) {
+                DropdownMenuItem(
+                    text = { Column { Text(s.liveMenu, fontWeight = FontWeight.SemiBold); Text(s.liveMenuHelp, style = MaterialTheme.typography.bodySmall) } },
+                    leadingIcon = { Icon(Icons.Default.CloudUpload, contentDescription = null, tint = LeafGreen) },
+                    onClick = { menu = false; liveDialog = true },
+                )
+            }
+            if (canEdit && live == null) {
                 DropdownMenuItem(
                     text = { Column { Text(s.inviteTeam, fontWeight = FontWeight.SemiBold); Text(s.inviteTeamHelp, style = MaterialTheme.typography.bodySmall) } },
                     leadingIcon = { Icon(Icons.Default.GroupAdd, contentDescription = null) },
                     onClick = { menu = false; WhatsApp.share(context, Messages.invite(o, s)) },
                 )
             }
-            DropdownMenuItem(
+            if (live == null) DropdownMenuItem(
                 text = { Column { Text(s.shareUpdate, fontWeight = FontWeight.SemiBold); Text(s.shareUpdateHelp, style = MaterialTheme.typography.bodySmall) } },
                 leadingIcon = { Icon(Icons.Default.Sync, contentDescription = null) },
                 onClick = { menu = false; WhatsApp.share(context, Messages.update(o, s)) },
@@ -316,6 +344,9 @@ private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, o
     }
     if (canEdit) IconButton(onClick = { nav.navigate(Routes.occSettings(o.id)) }) {
         Icon(Icons.Default.MoreVert, contentDescription = s.settings)
+    }
+    if (liveDialog) {
+        if (live != null) LiveLinksDialog(o, live) { liveDialog = false } else GoLiveDialog(o) { liveDialog = false }
     }
 }
 

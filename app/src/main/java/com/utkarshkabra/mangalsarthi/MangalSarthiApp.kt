@@ -1,6 +1,7 @@
 package com.utkarshkabra.mangalsarthi
 
 import android.app.Application
+import com.utkarshkabra.mangalsarthi.data.Live
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.reminders.Notifications
@@ -10,6 +11,7 @@ class MangalSarthiApp : Application() {
         super.onCreate()
         Prefs.init(this)
         Repo.init(this)
+        Live.init(this)
         Notifications.createChannel(this)
     }
 }
