@@ -73,6 +73,11 @@ object Prefs {
         get() = sp.getStringSet("hindiNamesDone", emptySet())?.toSet() ?: emptySet()
         set(v) { sp.edit().putStringSet("hindiNamesDone", v).apply() }
 
+    /** Occasions whose Hindi-only names have been given an English name once. */
+    var englishNamesDone: Set<String>
+        get() = sp.getStringSet("englishNamesDone", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp.edit().putStringSet("englishNamesDone", v).apply() }
+
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }

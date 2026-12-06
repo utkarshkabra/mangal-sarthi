@@ -102,30 +102,41 @@ object Repo {
 
     /**
      * Once for each occasion: people saved with only an English name get a Hindi one ("Ramesh Sharma" ->
-     * "रमेश जी शर्मा"), and the English stays as their English name. Only a phone that can edit the plan
-     * does this, so the names reach everyone with the next plan it shares. Returns how many were written.
+     * "रमेश जी शर्मा"), and people with only a Hindi name get an English one for search. Only a phone that
+     * can edit the plan does this, so the names reach everyone with the next plan it shares.
+     * Returns how many names were written in Hindi.
      */
     fun addHindiNames(myPhone: String): Int {
         if (myPhone.isBlank()) return 0
-        val done = Prefs.hindiNamesDone
-        val nowDone = done.toMutableSet()
+        val hindiDone = Prefs.hindiNamesDone
+        val englishDone = Prefs.englishNamesDone
+        val nowHindi = hindiDone.toMutableSet()
+        val nowEnglish = englishDone.toMutableSet()
         var count = 0
         for (o in _occasions.value) {
-            if (o.id in done || !o.canEdit(myPhone)) continue
-            nowDone += o.id
+            if (!o.canEdit(myPhone)) continue
+            val doHindi = o.id !in hindiDone
+            val doEnglish = o.id !in englishDone
+            if (!doHindi && !doEnglish) continue
+            nowHindi += o.id
+            nowEnglish += o.id
             val now = System.currentTimeMillis()
-            var changed = 0
+            var changed = false
             val people = o.people.map { p ->
-                val hindi = HindiNames.fromEnglish(p.name) ?: return@map p
-                changed++
-                p.copy(name = hindi, nameEn = p.nameEn.ifBlank { p.name.trim() }, updatedAt = now)
+                var q = p
+                if (doHindi) HindiNames.fromEnglish(q.name)?.let { hindi ->
+                    q = q.copy(name = hindi, nameEn = q.nameEn.ifBlank { p.name.trim() })
+                    count++
+                }
+                if (doEnglish && q.nameEn.isBlank()) {
+                    HindiNames.toEnglish(q.name).takeIf { it.isNotBlank() }?.let { q = q.copy(nameEn = it) }
+                }
+                if (q != p) { changed = true; q.copy(updatedAt = now) } else p
             }
-            if (changed > 0) {
-                saveEdit(o.copy(people = people))
-                count += changed
-            }
+            if (changed) saveEdit(o.copy(people = people))
         }
-        if (nowDone != done) Prefs.hindiNamesDone = nowDone
+        if (nowHindi != hindiDone) Prefs.hindiNamesDone = nowHindi
+        if (nowEnglish != englishDone) Prefs.englishNamesDone = nowEnglish
         return count
     }
 
