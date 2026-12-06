@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Only used to check GitHub for a newer version of the app. No plan data is ever sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only to open Android's installer for a Mangal Sarthi update the app downloaded itself. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <package android:name="com.whatsapp" />
@@ -76,7 +78,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares only the plan files the app attaches to WhatsApp messages -->
+        <!-- Shares only the plan files attached to WhatsApp messages, and a downloaded app update with the installer -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.plans"

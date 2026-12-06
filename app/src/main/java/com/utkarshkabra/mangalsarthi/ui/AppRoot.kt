@@ -36,6 +36,7 @@ import com.utkarshkabra.mangalsarthi.i18n.LocalStrings
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.importCut
 import com.utkarshkabra.mangalsarthi.share.PlanLink
+import com.utkarshkabra.mangalsarthi.share.Updates
 import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CreateFromTemplateScreen
@@ -103,6 +104,10 @@ private fun MainNav() {
         if (local == null || PlanOps.merge(local, plan) != local) AppEvents.incomingText.value = text
     }
 
+    // Every time the app comes to the front, see whether a newer version is out (at most every 30 minutes).
+    val updatePrompt by Updates.prompt.collectAsState()
+    LaunchedEffect(resumes) { Updates.checkOnOpen() }
+
     LaunchedEffect(openDuty) {
         openDuty?.let {
             nav.navigate(Routes.duty(it.occ, it.event, it.duty))
@@ -120,6 +125,8 @@ private fun MainNav() {
             onDismiss = { AppEvents.incomingText.value = null },
         )
     }
+
+    updatePrompt?.let { rel -> UpdateDialog(rel) { Updates.snooze(rel) } }
 
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) { HomeScreen(nav) }
