@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
@@ -98,41 +100,46 @@ import com.utkarshkabra.mangalsarthi.data.Vendor
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.allEvents
-import com.utkarshkabra.mangalsarthi.i18n.allSet
 import com.utkarshkabra.mangalsarthi.i18n.chooseEventForDuty
+import com.utkarshkabra.mangalsarthi.i18n.filterAll
+import com.utkarshkabra.mangalsarthi.i18n.filterMine
+import com.utkarshkabra.mangalsarthi.i18n.filterNeedsNumber
+import com.utkarshkabra.mangalsarthi.i18n.filterNoOne
 import com.utkarshkabra.mangalsarthi.i18n.fullDay
 import com.utkarshkabra.mangalsarthi.i18n.morningOnly
-import com.utkarshkabra.mangalsarthi.i18n.myDutiesCount
 import com.utkarshkabra.mangalsarthi.i18n.noDate
 import com.utkarshkabra.mangalsarthi.i18n.noEvents
-import com.utkarshkabra.mangalsarthi.i18n.noOneYet
 import com.utkarshkabra.mangalsarthi.i18n.nothingThatDay
 import com.utkarshkabra.mangalsarthi.i18n.shareDayPlan
 import com.utkarshkabra.mangalsarthi.i18n.shareDayPlanHelp
 import com.utkarshkabra.mangalsarthi.i18n.tabDuties
 import com.utkarshkabra.mangalsarthi.i18n.tabEvents
-import com.utkarshkabra.mangalsarthi.i18n.unassignedCount
+import com.utkarshkabra.mangalsarthi.i18n.tabToday
+import com.utkarshkabra.mangalsarthi.i18n.throughoutShort
 import com.utkarshkabra.mangalsarthi.i18n.whatsApp
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
-import com.utkarshkabra.mangalsarthi.ui.components.AvatarStack
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
+import com.utkarshkabra.mangalsarthi.ui.components.CountChip
+import com.utkarshkabra.mangalsarthi.ui.components.DarkStatusIcons
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
+import com.utkarshkabra.mangalsarthi.ui.components.DayChip
+import com.utkarshkabra.mangalsarthi.ui.components.DutyCard
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
-import com.utkarshkabra.mangalsarthi.ui.components.OkPill
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
+import com.utkarshkabra.mangalsarthi.ui.components.TabTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
-import com.utkarshkabra.mangalsarthi.ui.components.WarnPill
+import com.utkarshkabra.mangalsarthi.ui.components.ThroughoutTile
+import com.utkarshkabra.mangalsarthi.ui.components.TimelineEvent
+import com.utkarshkabra.mangalsarthi.ui.components.dutyTiming
 import com.utkarshkabra.mangalsarthi.ui.components.eventLook
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
-import com.utkarshkabra.mangalsarthi.ui.components.timeParts
 import com.utkarshkabra.mangalsarthi.ui.components.vendorLook
-import com.utkarshkabra.mangalsarthi.ui.theme.Accent
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
 import java.time.LocalDate
@@ -145,66 +152,47 @@ fun sortedEvents(o: Occasion): List<Event> =
 @Composable
 fun OccasionScreen(nav: NavController, occId: String) {
     val s = S
-    val context = LocalContext.current
     val o = rememberOccasion(occId) ?: run { EmptyState(s.none); return }
     val profile by Prefs.profile.collectAsState()
     val canEdit = o.canEdit(profile.phone)
     val me = o.personByPhone(profile.phone)
-    // Organisers start on Events; karyakartas start on their own duties.
-    var tab by rememberSaveable { mutableIntStateOf(if (canEdit) TAB_EVENTS else TAB_DUTIES) }
-    var menu by remember { mutableStateOf(false) }
-    var onlyMine by rememberSaveable { mutableStateOf(!canEdit && me != null) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_TODAY) }
+    // Karyakartas see their own duties first; organisers see all.
+    var dutyFilter by rememberSaveable { mutableIntStateOf(if (!canEdit && me != null) DF_MINE else DF_ALL) }
     var eventFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var peopleFilter by rememberSaveable { mutableIntStateOf(PF_ALL) }
     var dayPlan by remember { mutableStateOf(false) }
     var pickEvent by remember { mutableStateOf(false) }
 
+    DarkStatusIcons(dark = tab != TAB_TODAY)
+
+    val actions: @Composable () -> Unit = { OccasionActions(nav, o, canEdit) { dayPlan = true } }
+    val tabs = listOf(
+        Triple(s.tabToday, Icons.Default.Home, TAB_TODAY),
+        Triple(s.tabEvents, Icons.Default.CalendarMonth, TAB_EVENTS),
+        Triple(s.tabDuties, Icons.Default.TaskAlt, TAB_DUTIES),
+        Triple(s.tabPeople, Icons.Default.Group, TAB_PEOPLE),
+        Triple(s.tabVendors, Icons.Default.Storefront, TAB_VENDORS),
+    )
+
     Scaffold(
         topBar = {
-            MsTopBar(o.name, subtitle = Fmt.occasionRange(o, s), onBack = { nav.popBackStack() }, actions = {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.Share, contentDescription = s.share) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (canEdit) {
-                        DropdownMenuItem(
-                            text = { Column { Text(s.inviteTeam, fontWeight = FontWeight.SemiBold); Text(s.inviteTeamHelp, style = MaterialTheme.typography.bodySmall) } },
-                            leadingIcon = { Icon(Icons.Default.GroupAdd, contentDescription = null) },
-                            onClick = { menu = false; WhatsApp.share(context, Messages.invite(o, s)) },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Column { Text(s.shareUpdate, fontWeight = FontWeight.SemiBold); Text(s.shareUpdateHelp, style = MaterialTheme.typography.bodySmall) } },
-                        leadingIcon = { Icon(Icons.Default.Sync, contentDescription = null) },
-                        onClick = { menu = false; WhatsApp.share(context, Messages.update(o, s)) },
-                    )
-                    DropdownMenuItem(
-                        text = { Column { Text(s.shareDayPlan, fontWeight = FontWeight.SemiBold); Text(s.shareDayPlanHelp, style = MaterialTheme.typography.bodySmall) } },
-                        leadingIcon = { Icon(Icons.Default.Today, contentDescription = null) },
-                        onClick = { menu = false; dayPlan = true },
-                    )
-                }
-                if (canEdit) IconButton(onClick = { nav.navigate(Routes.occSettings(o.id)) }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = s.settings)
-                }
-            })
+            if (tab != TAB_TODAY) TabTopBar(tabs.first { it.third == tab }.first, o.name, onBack = { nav.popBackStack() }, actions = actions)
         },
         bottomBar = {
             Column {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // Big buttons at the bottom are easy to reach with one hand.
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    listOf(
-                        s.tabEvents to Icons.Default.CalendarMonth,
-                        s.tabDuties to Icons.Default.TaskAlt,
-                        s.tabPeople to Icons.Default.Group,
-                        s.tabVendors to Icons.Default.Storefront,
-                    ).forEachIndexed { i, (label, icon) ->
+                    tabs.forEach { (label, icon, id) ->
                         NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
+                            selected = tab == id,
+                            onClick = { tab = id },
                             icon = { Icon(icon, contentDescription = null) },
                             label = {
                                 Text(
                                     label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (tab == id) FontWeight.Bold else FontWeight.Medium,
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
@@ -224,6 +212,8 @@ fun OccasionScreen(nav: NavController, occId: String) {
                 onClick = { nav.navigate(Routes.addEvent(o.id)) },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(s.addEvent) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
             )
             if (canEdit && tab == TAB_DUTIES && o.events.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = {
@@ -232,14 +222,25 @@ fun OccasionScreen(nav: NavController, occId: String) {
                 },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(s.addDuty) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
             )
         },
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
+        // The आज tab draws its own coloured band behind the status bar.
+        val inner = if (tab == TAB_TODAY) PaddingValues(bottom = pad.calculateBottomPadding()) else pad
+        Column(Modifier.fillMaxSize().padding(inner)) {
             when (tab) {
+                TAB_TODAY -> TodayTab(
+                    nav, o, me, canEdit,
+                    onBack = { nav.popBackStack() },
+                    actions = actions,
+                    showNoOne = { dutyFilter = DF_NO_ONE; eventFilter = null; tab = TAB_DUTIES },
+                    showNoNumber = { peopleFilter = PF_NO_NUMBER; tab = TAB_PEOPLE },
+                )
                 TAB_EVENTS -> EventsTab(nav, o, me, canEdit)
-                TAB_DUTIES -> DutiesTab(nav, o, me, canEdit, onlyMine, { onlyMine = it }, eventFilter, { eventFilter = it })
-                TAB_PEOPLE -> PeopleTab(nav, o, canEdit)
+                TAB_DUTIES -> DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it })
+                TAB_PEOPLE -> PeopleTab(nav, o, canEdit, peopleFilter) { peopleFilter = it }
                 else -> VendorsTab(o, canEdit)
             }
         }
@@ -272,9 +273,48 @@ fun OccasionScreen(nav: NavController, occId: String) {
     }
 }
 
-private const val TAB_EVENTS = 0
-private const val TAB_DUTIES = 1
-private const val TAB_PEOPLE = 2
+/** Share menu (invite, update, day plan) and the occasion's settings, shown in every tab's top bar. */
+@Composable
+private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, onDayPlan: () -> Unit) {
+    val s = S
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.Share, contentDescription = s.share) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (canEdit) {
+                DropdownMenuItem(
+                    text = { Column { Text(s.inviteTeam, fontWeight = FontWeight.SemiBold); Text(s.inviteTeamHelp, style = MaterialTheme.typography.bodySmall) } },
+                    leadingIcon = { Icon(Icons.Default.GroupAdd, contentDescription = null) },
+                    onClick = { menu = false; WhatsApp.share(context, Messages.invite(o, s)) },
+                )
+            }
+            DropdownMenuItem(
+                text = { Column { Text(s.shareUpdate, fontWeight = FontWeight.SemiBold); Text(s.shareUpdateHelp, style = MaterialTheme.typography.bodySmall) } },
+                leadingIcon = { Icon(Icons.Default.Sync, contentDescription = null) },
+                onClick = { menu = false; WhatsApp.share(context, Messages.update(o, s)) },
+            )
+            DropdownMenuItem(
+                text = { Column { Text(s.shareDayPlan, fontWeight = FontWeight.SemiBold); Text(s.shareDayPlanHelp, style = MaterialTheme.typography.bodySmall) } },
+                leadingIcon = { Icon(Icons.Default.Today, contentDescription = null) },
+                onClick = { menu = false; onDayPlan() },
+            )
+        }
+    }
+    if (canEdit) IconButton(onClick = { nav.navigate(Routes.occSettings(o.id)) }) {
+        Icon(Icons.Default.MoreVert, contentDescription = s.settings)
+    }
+}
+
+private const val TAB_TODAY = 0
+private const val TAB_EVENTS = 1
+private const val TAB_DUTIES = 2
+private const val TAB_PEOPLE = 3
+private const val TAB_VENDORS = 4
+
+private const val DF_ALL = 0
+private const val DF_MINE = 1
+private const val DF_NO_ONE = 2
 
 /** Pick a day and morning / whole day, then send one WhatsApp message with every duty in time order. */
 @Composable
@@ -329,92 +369,104 @@ private fun PlanNote(o: Occasion, canEdit: Boolean) {
     }
 }
 
-/** Events only (Haldi, Mayra, Phere...). Tap one to see and add its duties. */
+/** Events as a timeline: pick a day at the top; "throughout" events sit in a small row above. */
 @Composable
 private fun EventsTab(nav: NavController, o: Occasion, me: Person?, canEdit: Boolean) {
     val s = S
-    val events = sortedEvents(o)
+    val today = LocalDate.now()
+    val general = o.events.filter { it.general }
+    val dated = o.events.filter { !it.general && it.localDate() != null }
+    val undated = o.events.filter { !it.general && it.localDate() == null }
+    val days = dated.mapNotNull { it.localDate() }.distinct().sorted()
+    val main = mainDay(o)?.first
+    val firstPick = when {
+        today in days -> today.toString()
+        else -> days.firstOrNull { it.isAfter(today) }?.toString() ?: ALL_DAYS
+    }
+    var picked by rememberSaveable(o.id) { mutableStateOf(firstPick) }
+    val shown = if (picked == ALL_DAYS) days else days.filter { it.toString() == picked }
+    val open: (Event) -> Unit = { e -> nav.navigate(Routes.event(o.id, e.id)) }
+    val byTime = compareBy<Event> { it.time.ifBlank { "99" } }
+
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item { PlanNote(o, canEdit) }
-        if (events.isEmpty()) item { EmptyState(s.noEvents) }
-        items(events, key = { it.id }) { e -> EventCard(nav, o, e, me, canEdit) }
-    }
-}
-
-@Composable
-private fun EventCard(nav: NavController, o: Occasion, e: Event, me: Person?, canEdit: Boolean) {
-    val s = S
-    val look = eventLook(e.name, MaterialTheme.colorScheme.primary)
-    Card(
-        Modifier.fillMaxWidth().clickable { nav.navigate(Routes.event(o.id, e.id)) },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            IconBadge(look.icon, look.color, 44.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(e.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                val whenText = if (e.general) s.throughoutOccasion else Fmt.eventWhen(e, s)
-                if (whenText.isNotBlank()) IconLine(Icons.Default.Schedule, whenText)
-                if (e.venue.isNotBlank()) IconLine(Icons.Default.Place, e.venue)
-                val mine = if (me == null) 0 else e.duties.count { me.id in it.personIds }
-                val empty = e.duties.count { it.personIds.isEmpty() }
-                val team = e.duties.flatMap { it.personIds }.distinct().mapNotNull { o.person(it) }
-                FlowRow(
-                    Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Pill(s.dutiesCount(e.duties.size))
-                    if (mine > 0) Pill(s.myDutiesCount(mine), Accent.copy(alpha = 0.18f), MaterialTheme.colorScheme.onSurface, Icons.Default.Star)
-                    if (canEdit && empty > 0) WarnPill(s.unassignedCount(empty))
-                    if (canEdit && empty == 0 && e.duties.isNotEmpty()) OkPill(s.allSet)
+        if (days.isNotEmpty()) item(key = "days") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                item { DayChip(s.filterAll, dated.size.toString(), picked == ALL_DAYS, false) { picked = ALL_DAYS } }
+                items(days, key = { it.toString() }) { d ->
+                    DayChip(Fmt.weekdayShort(d, s), d.dayOfMonth.toString(), picked == d.toString(), d == main) { picked = d.toString() }
                 }
-                if (team.isNotEmpty()) Box(Modifier.padding(top = 8.dp)) { AvatarStack(team, max = 5, size = 28.dp) }
             }
         }
+        if (general.isNotEmpty()) item(key = "throughout") {
+            Column(Modifier.padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(s.throughoutShort, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                general.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { e -> ThroughoutTile(e, { open(e) }, Modifier.weight(1f)) }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (o.events.isEmpty()) item(key = "empty") { EmptyState(s.noEvents) }
+        shown.forEach { d ->
+            item(key = "h-$d") { DayLabel(Fmt.dayLong(d, s) + if (d == today) " · " + s.today else "") }
+            items(dated.filter { it.localDate() == d }.sortedWith(byTime), key = { it.id }) { e ->
+                TimelineEvent(o, e, me, canEdit) { open(e) }
+            }
+        }
+        if (picked == ALL_DAYS && undated.isNotEmpty()) {
+            item(key = "h-none") { DayLabel(s.noDate) }
+            items(undated, key = { it.id }) { e -> TimelineEvent(o, e, me, canEdit) { open(e) } }
+        }
+        item(key = "note") { Box(Modifier.padding(top = 16.dp)) { PlanNote(o, canEdit) } }
     }
 }
 
-/** A small icon and one line of grey text: time, place. */
+private const val ALL_DAYS = "all"
+
 @Composable
-private fun IconLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-    }
+private fun DayLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.secondary,
+        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp),
+    )
 }
 
-private class DutyRow(val e: Event, val d: Duty, val start: LocalDate?, val time: LocalTime?, val repeats: Boolean)
-
-/** Every duty in one list, day by day and in time order, with filters for "mine" and one event. */
+/** Every duty in one list, day by day and in time order, with filters for mine / no one yet / one event. */
 @Composable
 private fun DutiesTab(
     nav: NavController, o: Occasion, me: Person?, canEdit: Boolean,
-    onlyMine: Boolean, setOnlyMine: (Boolean) -> Unit,
+    filter: Int, setFilter: (Int) -> Unit,
     eventFilter: String?, setEventFilter: (String?) -> Unit,
 ) {
     val s = S
     var eventMenu by remember { mutableStateOf(false) }
     val events = sortedEvents(o)
     val filterEvent = eventFilter?.let { id -> o.events.firstOrNull { it.id == id } }
+    val all = o.allDuties().filter { (e, _) -> filterEvent == null || e.id == filterEvent.id }
+    val mineCount = if (me == null) 0 else all.count { me.id in it.second.personIds }
+    val noOneCount = all.count { it.second.personIds.isEmpty() }
 
-    val rows = o.allDuties()
-        .filter { (e, d) -> (filterEvent == null || e.id == filterEvent.id) && (!onlyMine || me == null || me.id in d.personIds) }
+    val rows = all
+        .filter { (_, d) ->
+            when (filter) {
+                DF_MINE -> me != null && me.id in d.personIds
+                DF_NO_ONE -> d.personIds.isEmpty()
+                else -> true
+            }
+        }
         .map { (e, d) ->
             val start = d.startDate() ?: e.localDate()
-            val end = d.endDateOrStart()
-            val repeats = d.endDate.isNotBlank() && start != null && end != null && end.isAfter(start)
-            DutyRow(e, d, start, d.localTime() ?: if (repeats) null else e.localTime(), repeats)
+            val (time, repeats) = dutyTiming(e, d)
+            DutyRow(e, d, start, time, repeats)
         }
     val order = compareBy<DutyRow>({ it.time ?: LocalTime.MIN }, { it.e.name }, { it.d.title })
     val throughout = rows.filter { it.repeats || (it.start == null && it.e.general) }.sortedWith(compareBy<DutyRow>({ it.start ?: LocalDate.MIN }).then(order))
@@ -423,18 +475,21 @@ private fun DutiesTab(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "filters") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (me != null) FilterChip(selected = onlyMine, onClick = { setOnlyMine(!onlyMine) }, label = { Text(s.onlyMyDuties) })
+                if (me != null) CountChip(s.filterMine, mineCount, filter == DF_MINE) { setFilter(if (filter == DF_MINE) DF_ALL else DF_MINE) }
+                if (canEdit) CountChip(s.filterNoOne, noOneCount, filter == DF_NO_ONE) { setFilter(if (filter == DF_NO_ONE) DF_ALL else DF_NO_ONE) }
+                CountChip(s.filterAll, all.size, filter == DF_ALL) { setFilter(DF_ALL) }
                 Box {
                     FilterChip(
                         selected = filterEvent != null,
                         onClick = { eventMenu = true },
                         label = { Text(filterEvent?.name ?: s.allEvents, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+                        shape = RoundedCornerShape(12.dp),
                     )
                     DropdownMenu(expanded = eventMenu, onDismissRequest = { eventMenu = false }) {
                         DropdownMenuItem(text = { Text(s.allEvents) }, onClick = { eventMenu = false; setEventFilter(null) })
@@ -445,111 +500,53 @@ private fun DutiesTab(
                 }
             }
         }
-        item(key = "note") { PlanNote(o, canEdit) }
-        if (rows.isEmpty()) item(key = "empty") { EmptyState(if (onlyMine) s.noUpcomingDuties else s.noDuties) }
+        if (rows.isEmpty()) item(key = "empty") { EmptyState(if (filter == DF_MINE) s.noUpcomingDuties else s.noDuties) }
 
         fun section(key: String, title: String, list: List<DutyRow>) {
             if (list.isEmpty()) return
-            item(key = "h-$key") { SectionHeader(title, Modifier.padding(top = 10.dp)) }
-            items(list, key = { "${it.e.id}/${it.d.id}" }) { r -> DutyCard(nav, o, me, r) }
+            item(key = "h-$key") { DayLabel(title) }
+            items(list, key = { "${it.e.id}/${it.d.id}" }) { r ->
+                DutyCard(o, r.e, r.d, me, onClick = { nav.navigate(Routes.duty(o.id, r.e.id, r.d.id)) }, showEvent = filterEvent == null)
+            }
         }
         section("all", s.throughoutOccasion, throughout)
         byDay.forEach { (day, list) -> section(day.toString(), Fmt.date(day, s), list.sortedWith(order)) }
         section("none", s.noDate, undated)
+        item(key = "note") { Box(Modifier.padding(top = 12.dp)) { PlanNote(o, canEdit) } }
     }
 }
 
-@Composable
-private fun DutyCard(nav: NavController, o: Occasion, me: Person?, r: DutyRow) {
-    val s = S
-    val d = r.d
-    val mine = me != null && me.id in d.personIds
-    val team = d.personIds.mapNotNull { o.person(it) }
-    Card(
-        Modifier.fillMaxWidth().clickable { nav.navigate(Routes.duty(o.id, r.e.id, d.id)) },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (mine) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        border = if (mine) BorderStroke(2.dp, MaterialTheme.colorScheme.primaryContainer) else null,
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            // Time column: big "7:00", small "शाम" / "PM"
-            Column(Modifier.width(54.dp)) {
-                if (r.time != null && !r.repeats) {
-                    val (big, small) = timeParts(r.time, s)
-                    Text(big, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    if (small.isNotBlank()) Text(small, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                } else {
-                    Icon(
-                        if (r.repeats) Icons.Default.Repeat else Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp).size(22.dp),
-                    )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (mine) {
-                        Icon(Icons.Default.Star, contentDescription = s.myDuty, tint = Accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(d.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                }
-                val venue = d.venue.ifBlank { r.e.venue }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!r.e.general) {
-                        val look = eventLook(r.e.name, MaterialTheme.colorScheme.primary)
-                        Pill(r.e.name, look.color, Color.White)
-                    }
-                    if (r.repeats) IconLine(Icons.Default.Repeat, Fmt.dutyWhen(r.e, d, s))
-                    if (venue.isNotBlank()) IconLine(Icons.Default.Place, venue)
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (team.isEmpty()) {
-                        WarnPill(s.noOneYet, Icons.Default.PersonAdd)
-                    } else {
-                        AvatarStack(team)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            Fmt.teamNames(o, d, 2) + if (team.size > 2) " +${team.size - 2}" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (team.isEmpty()) Spacer(Modifier.weight(1f))
-                    if (d.family.isNotBlank()) Tag(d.family)
-                }
-            }
-        }
-    }
-}
+private class DutyRow(val e: Event, val d: Duty, val start: LocalDate?, val time: LocalTime?, val repeats: Boolean)
 
 // ---------------- Vendors ----------------
 
 @Composable
 private fun VendorsTab(o: Occasion, canEdit: Boolean) {
     val s = S
-    val context = LocalContext.current
     var editing by remember { mutableStateOf<Vendor?>(null) }
+    var onlyMissing by rememberSaveable { mutableStateOf(false) }
+    val missing = o.vendors.count { it.phone.isBlank() }
+    val list = o.vendors.filter { !onlyMissing || it.phone.isBlank() }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (canEdit) item {
-            AssistChip(
-                onClick = { editing = Vendor(Ids.new(), "") },
-                label = { Text(s.addVendor) },
-                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-            )
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CountChip(s.filterAll, o.vendors.size, !onlyMissing) { onlyMissing = false }
+                if (missing > 0) CountChip(s.filterNeedsNumber, missing, onlyMissing) { onlyMissing = !onlyMissing }
+                if (canEdit) AssistChip(
+                    onClick = { editing = Vendor(Ids.new(), "") },
+                    label = { Text(s.addVendor) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
         }
         if (o.vendors.isEmpty()) item { EmptyState(s.noVendors) }
         // Two tiles per row; both tiles in a row are the same height.
-        items(o.vendors.chunked(2), key = { row -> row.first().id }) { row ->
+        items(list.chunked(2), key = { row -> row.first().id }) { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { v -> VendorTile(v, canEdit, Modifier.weight(1f).fillMaxHeight()) { editing = v } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -576,7 +573,8 @@ private fun VendorTile(v: Vendor, canEdit: Boolean, modifier: Modifier, onEdit: 
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             IconBadge(look.icon, look.color, 40.dp)
             Text(v.category, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (v.name.isNotBlank()) Text(v.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // "एंकर – माही कालानी" already holds the name; don't say it twice.
+            if (v.name.isNotBlank() && !v.category.contains(v.name.trim())) Text(v.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (hasPhone) {
                 Text(Phones.pretty(v.phone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Spacer(Modifier.weight(1f))

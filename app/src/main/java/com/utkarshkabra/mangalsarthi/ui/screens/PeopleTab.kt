@@ -61,6 +61,10 @@ import com.utkarshkabra.mangalsarthi.data.Role
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.allowContacts
 import com.utkarshkabra.mangalsarthi.i18n.contactsPermissionHelp
+import com.utkarshkabra.mangalsarthi.i18n.filterAll
+import com.utkarshkabra.mangalsarthi.i18n.filterCollab
+import com.utkarshkabra.mangalsarthi.i18n.filterNoDuty
+import com.utkarshkabra.mangalsarthi.i18n.filterNoNumber
 import com.utkarshkabra.mangalsarthi.i18n.noNumber
 import com.utkarshkabra.mangalsarthi.i18n.numberFromContacts
 import com.utkarshkabra.mangalsarthi.i18n.peopleAdded
@@ -72,19 +76,25 @@ import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
+import com.utkarshkabra.mangalsarthi.ui.components.CountChip
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
+import com.utkarshkabra.mangalsarthi.ui.components.SearchPill
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 
+const val PF_ALL = 0
+const val PF_COLLAB = 1
+const val PF_NO_NUMBER = 2
+const val PF_NO_DUTY = 3
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
+fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, setFilter: (Int) -> Unit) {
     val s = S
     val context = LocalContext.current
     var editing by remember { mutableStateOf<Person?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var onlyNoNumber by rememberSaveable { mutableStateOf(false) }
     var askContacts by remember { mutableStateOf(false) }
     var pickingMany by remember { mutableStateOf(false) }
 
@@ -94,12 +104,21 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     // If contacts are not allowed, picking one at a time still works without the permission.
     val permissionLauncher = rememberContactsPermission { granted -> if (granted) pickingMany = true else pickOne() }
 
-    val noNumberCount = o.people.count { it.phone.isBlank() }
-    val people = o.people
-        .filter { !onlyNoNumber || it.phone.isBlank() }
-        .filter { query.isBlank() || it.name.contains(query, true) || it.nameEn.contains(query, true) || it.phone.contains(query) }
-        .sortedWith(compareByDescending<Person> { it.role }.thenBy { it.name })
     val dutyCount: (Person) -> Int = { p -> o.allDuties().count { p.id in it.second.personIds } }
+    val noNumberCount = o.people.count { it.phone.isBlank() }
+    val collabCount = o.people.count { it.role >= Role.COLLABORATOR }
+    val noDutyCount = o.people.count { dutyCount(it) == 0 }
+    val people = o.people
+        .filter {
+            when (filter) {
+                PF_COLLAB -> it.role >= Role.COLLABORATOR
+                PF_NO_NUMBER -> it.phone.isBlank()
+                PF_NO_DUTY -> dutyCount(it) == 0
+                else -> true
+            }
+        }
+        .filter { query.isBlank() || it.name.contains(query, true) || it.nameEn.contains(query, true) || it.phone.contains(query) }
+        .sortedWith(compareByDescending<Person> { it.role }.thenBy { it.phone.isNotBlank() }.thenBy { it.name })
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -127,18 +146,17 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             }
         }
         item {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                placeholder = { Text(s.search + " · " + s.peopleCount(o.people.size)) },
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
+            SearchPill(query, { query = it }, s.search + " · " + s.peopleCount(o.people.size))
         }
-        if (noNumberCount > 0 || onlyNoNumber) item {
-            FilterChip(
-                selected = onlyNoNumber,
-                onClick = { onlyNoNumber = !onlyNoNumber },
-                label = { Text(s.withoutNumber(noNumberCount)) },
-            )
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CountChip(s.filterAll, o.people.size, filter == PF_ALL) { setFilter(PF_ALL) }
+                if (collabCount > 0) CountChip(s.filterCollab, collabCount, filter == PF_COLLAB) { setFilter(if (filter == PF_COLLAB) PF_ALL else PF_COLLAB) }
+                if (noNumberCount > 0 || filter == PF_NO_NUMBER) CountChip(s.filterNoNumber, noNumberCount, filter == PF_NO_NUMBER) {
+                    setFilter(if (filter == PF_NO_NUMBER) PF_ALL else PF_NO_NUMBER)
+                }
+                if (noDutyCount > 0) CountChip(s.filterNoDuty, noDutyCount, filter == PF_NO_DUTY) { setFilter(if (filter == PF_NO_DUTY) PF_ALL else PF_NO_DUTY) }
+            }
         }
         if (people.isEmpty()) item { EmptyState(s.noPeople) }
         items(people, key = { it.id }) { p ->
@@ -150,8 +168,8 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
                     else MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
             ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(p.name, p.id, 42.dp, muted = p.phone.isBlank())
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(p.name, p.id, 40.dp, muted = p.phone.isBlank())
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
