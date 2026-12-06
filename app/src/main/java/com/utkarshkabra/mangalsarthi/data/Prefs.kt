@@ -58,6 +58,16 @@ object Prefs {
         get() = sp.getBoolean("setupGuideSeen", false)
         set(v) { sp.edit().putBoolean("setupGuideSeen", v).apply() }
 
+    /**
+     * Samagri ticked by a karyakarta on their own phone. They cannot change the shared plan,
+     * so their ticks stay here; organisers' ticks go into the plan and reach everyone.
+     */
+    fun ticks(dutyId: String): Set<String> = sp.getStringSet("tick_$dutyId", emptySet())?.toSet() ?: emptySet()
+
+    fun setTicks(dutyId: String, items: Set<String>) {
+        sp.edit().putStringSet("tick_$dutyId", items).apply()
+    }
+
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }

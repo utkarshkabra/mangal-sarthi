@@ -27,6 +27,14 @@ object Fmt {
         }
     }
 
+    /** "बुधवार, 9 दिसंबर" */
+    fun dayLong(d: LocalDate, s: Strings): String =
+        d.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale(s)))
+
+    /** "बुध" / "Wed" */
+    fun weekdayShort(d: LocalDate, s: Strings): String =
+        d.format(DateTimeFormatter.ofPattern("EEE", locale(s)))
+
     fun dateShort(d: LocalDate?, s: Strings): String =
         d?.format(DateTimeFormatter.ofPattern("d MMM", locale(s))) ?: ""
 

@@ -92,6 +92,8 @@ data class Duty(
     /** This duty's own reminder times in minutes before (0 = off); null = the occasion's setting. */
     @SerialName("r1") val remindFirstMin: Int? = null,
     @SerialName("r2") val remindSecondMin: Int? = null,
+    /** Samagri items already arranged (ticked on the duty page). */
+    @SerialName("dn") val done: List<String> = emptyList(),
 ) {
     fun startDate(): LocalDate? = Dates.parseDate(date)
     fun endDateOrStart(): LocalDate? = Dates.parseDate(endDate) ?: startDate()
