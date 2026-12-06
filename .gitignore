@@ -14,3 +14,6 @@
 keystore.properties
 # never commit real wedding data
 *.pdf
+
+# fonts are downloaded at build time (see app/build.gradle.kts)
+/app/src/main/res/font/

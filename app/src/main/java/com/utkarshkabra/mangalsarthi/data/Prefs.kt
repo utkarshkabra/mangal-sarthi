@@ -15,6 +15,8 @@ data class Profile(
     val remindAll: Boolean = true,
     /** Move reminders that would ring between 11 PM and 5 AM to 9 PM the evening before. */
     val quietNight: Boolean = true,
+    /** Colour skin of the app: "kum" (कुमकुम, default), "genda" or "mor". */
+    val skin: String = "kum",
 )
 
 object Prefs {
@@ -31,6 +33,7 @@ object Prefs {
             onboarded = sp.getBoolean("onboarded", false),
             remindAll = sp.getBoolean("remindAll", true),
             quietNight = sp.getBoolean("quietNight", true),
+            skin = sp.getString("skin", "kum") ?: "kum",
         )
     }
 
@@ -42,6 +45,7 @@ object Prefs {
             .putBoolean("onboarded", p.onboarded)
             .putBoolean("remindAll", p.remindAll)
             .putBoolean("quietNight", p.quietNight)
+            .putString("skin", p.skin)
             .apply()
         _profile.value = p
     }

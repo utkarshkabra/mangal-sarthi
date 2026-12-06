@@ -4,45 +4,128 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.utkarshkabra.mangalsarthi.R
 
-val Saffron = Color(0xFFE8710A)
-val Maroon = Color(0xFF8E1B2B)
-val Cream = Color(0xFFFFFAF3)
-val Marigold = Color(0xFFFFC93C)
+/**
+ * The app's colour skins. Kumkum is the default; people pick one when they start the app
+ * and can change it any time in Settings.
+ */
+enum class Skin(
+    val code: String,
+    val primary: Color,
+    val deep: Color,
+    val accent: Color,
+    val tint: Color,
+    val tint2: Color,
+) {
+    KUMKUM("kum", Color(0xFFA3142F), Color(0xFF6E0B1F), Color(0xFFE89B00), Color(0xFFFDF3EE), Color(0xFFF8E4DC)),
+    GENDA("genda", Color(0xFFC9450A), Color(0xFF8A2C05), Color(0xFF7A1FA2), Color(0xFFFFF5EC), Color(0xFFFFE6CF)),
+    MOR("mor", Color(0xFF0D6B73), Color(0xFF06414A), Color(0xFFE09A10), Color(0xFFEEF8F7), Color(0xFFD6EEEC));
+
+    companion object {
+        fun of(code: String?): Skin = entries.firstOrNull { it.code == code } ?: KUMKUM
+    }
+}
+
+val LocalSkin = staticCompositionLocalOf { Skin.KUMKUM }
+
+/** The current skin's main colour (kept under its old name so older screens follow the skin). */
+val Maroon: Color
+    @Composable @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.primary
+
+/** Gold / accent colour of the current skin, for stars and highlights. */
+val Accent: Color
+    @Composable @ReadOnlyComposable
+    get() = LocalSkin.current.accent
+
 val LeafGreen = Color(0xFF2E7D32)
+val WhatsAppGreen = Color(0xFF128C4A)
+val Muted = Color(0xFF6F5F63)
 
-private val colors = lightColorScheme(
-    primary = Maroon,
+private fun schemeOf(k: Skin) = lightColorScheme(
+    primary = k.primary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDAD9),
-    onPrimaryContainer = Color(0xFF3B0710),
-    secondary = Saffron,
+    primaryContainer = k.tint2,
+    onPrimaryContainer = k.deep,
+    inversePrimary = k.tint2,
+    secondary = k.deep,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFE3C9),
-    onSecondaryContainer = Color(0xFF4A2300),
+    secondaryContainer = k.tint2,
+    onSecondaryContainer = k.deep,
     tertiary = LeafGreen,
-    background = Cream,
-    surface = Cream,
-    surfaceVariant = Color(0xFFF7E9DD),
-    surfaceContainer = Color(0xFFFBEFE4),
-    surfaceContainerHigh = Color(0xFFF7E9DD),
-    surfaceContainerLow = Color(0xFFFFF4EA),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE2F2E3),
+    onTertiaryContainer = Color(0xFF1B5E20),
+    background = Color.White,
+    onBackground = Color(0xFF231519),
+    surface = Color.White,
+    onSurface = Color(0xFF231519),
+    surfaceVariant = k.tint2,
+    onSurfaceVariant = Muted,
+    surfaceTint = Color.Transparent,
+    surfaceBright = Color.White,
+    surfaceDim = k.tint2,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = k.tint,
+    surfaceContainer = k.tint,
+    surfaceContainerHigh = k.tint2,
+    surfaceContainerHighest = k.tint2,
+    outline = Color(0xFFCDBBBF),
+    outlineVariant = Color(0xFFEFE4E5),
+    error = Color(0xFFB3261E),
+    onError = Color.White,
+    errorContainer = Color(0xFFFDE4E4),
+    onErrorContainer = Color(0xFF8C1D18),
+)
+
+/** Mukta is made for Devanagari, so Hindi and Marathi read as clearly as English. */
+val Mukta = FontFamily(
+    Font(R.font.mukta_regular, FontWeight.Normal),
+    Font(R.font.mukta_medium, FontWeight.Medium),
+    Font(R.font.mukta_semibold, FontWeight.SemiBold),
+    Font(R.font.mukta_bold, FontWeight.Bold),
+    Font(R.font.mukta_bold, FontWeight.ExtraBold),
+)
+
+private fun TextStyle.m(size: Int? = null, line: Int? = null): TextStyle = copy(
+    fontFamily = Mukta,
+    fontSize = size?.sp ?: fontSize,
+    lineHeight = line?.sp ?: lineHeight,
 )
 
 /** Slightly larger text than default, for elders reading at a busy function. */
 private val base = Typography()
 private val type = Typography(
-    headlineSmall = base.headlineSmall.copy(fontSize = 24.sp),
-    titleLarge = base.titleLarge.copy(fontSize = 22.sp),
-    titleMedium = base.titleMedium.copy(fontSize = 18.sp),
-    bodyLarge = base.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
-    bodyMedium = base.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-    labelLarge = base.labelLarge.copy(fontSize = 15.sp),
+    displayLarge = base.displayLarge.m(),
+    displayMedium = base.displayMedium.m(),
+    displaySmall = base.displaySmall.m(),
+    headlineLarge = base.headlineLarge.m(),
+    headlineMedium = base.headlineMedium.m(28, 34),
+    headlineSmall = base.headlineSmall.m(25, 31),
+    titleLarge = base.titleLarge.m(22, 28),
+    titleMedium = base.titleMedium.m(18, 24),
+    titleSmall = base.titleSmall.m(16, 22),
+    bodyLarge = base.bodyLarge.m(17, 24),
+    bodyMedium = base.bodyMedium.m(15, 21),
+    bodySmall = base.bodySmall.m(14, 19),
+    labelLarge = base.labelLarge.m(15, 20),
+    labelMedium = base.labelMedium.m(13, 18),
+    labelSmall = base.labelSmall.m(12, 16),
 )
 
 @Composable
-fun MangalTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colors, typography = type, content = content)
+fun MangalTheme(skin: Skin = Skin.KUMKUM, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSkin provides skin) {
+        MaterialTheme(colorScheme = schemeOf(skin), typography = type, content = content)
+    }
 }
