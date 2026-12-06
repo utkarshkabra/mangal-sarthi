@@ -1,7 +1,9 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,22 +14,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -51,12 +68,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.utkarshkabra.mangalsarthi.data.Dates
 import com.utkarshkabra.mangalsarthi.data.Duty
+import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Ids
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Phones
@@ -66,25 +87,40 @@ import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.firstReminderShort
 import com.utkarshkabra.mangalsarthi.i18n.minutesText
+import com.utkarshkabra.mangalsarthi.i18n.noOneYet
+import com.utkarshkabra.mangalsarthi.i18n.readyCount
+import com.utkarshkabra.mangalsarthi.i18n.remindAllOnWa
 import com.utkarshkabra.mangalsarthi.i18n.reminderChoices
 import com.utkarshkabra.mangalsarthi.i18n.reminderFromOccasion
 import com.utkarshkabra.mangalsarthi.i18n.reminderLabel
 import com.utkarshkabra.mangalsarthi.i18n.reminderOwn
 import com.utkarshkabra.mangalsarthi.i18n.reminderSummary
 import com.utkarshkabra.mangalsarthi.i18n.reminderWhereHelp
+import com.utkarshkabra.mangalsarthi.i18n.samagri
 import com.utkarshkabra.mangalsarthi.i18n.secondReminderShort
+import com.utkarshkabra.mangalsarthi.i18n.sendToPerson
+import com.utkarshkabra.mangalsarthi.i18n.tapWhenReady
 import com.utkarshkabra.mangalsarthi.i18n.useOccasionSetting
+import com.utkarshkabra.mangalsarthi.i18n.whoWillDoIt
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
+import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
+import com.utkarshkabra.mangalsarthi.ui.components.IconLine
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.Pill
+import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.components.TimeField
+import com.utkarshkabra.mangalsarthi.ui.components.WarnPill
+import com.utkarshkabra.mangalsarthi.ui.components.eventLook
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
+import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
+import com.utkarshkabra.mangalsarthi.ui.theme.skinBrush
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -115,11 +151,18 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
     var newItem by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Everyone first sees the duty itself; organisers tap the pencil to change it.
+    var editing by rememberSaveable(base.id) { mutableStateOf(existing == null) }
+    if (existing != null && !(canEdit && editing)) {
+        DutyView(nav, o, event, existing, canEdit, profile.phone, onEdit = { editing = true })
+        return
+    }
 
     val current = base.copy(
         title = title.trim(), date = date, endDate = if (repeat) endDate else "", time = time,
         venue = venue.trim(), family = family, notes = notes.trim(), items = items.toList(), personIds = team.toList(),
         remindFirstMin = r1, remindSecondMin = r2,
+        done = base.done.filter { it in items },
     )
     val changed = existing == null || current != existing.copy(updatedAt = current.updatedAt)
 
@@ -128,7 +171,7 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
             MsTopBar(
                 title = if (existing == null) s.newDuty else existing.title,
                 subtitle = if (event.general) o.name else event.name,
-                onBack = { nav.popBackStack() },
+                onBack = { if (existing != null) editing = false else nav.popBackStack() },
                 actions = {
                     if (existing != null) IconButton(onClick = { WhatsApp.share(context, Messages.duty(o, event, existing, s)) }) {
                         Icon(Icons.Default.Share, contentDescription = s.shareDuty)
@@ -218,7 +261,7 @@ fun DutyScreen(nav: NavController, occId: String, eventId: String, dutyId: Strin
                     Button(
                         onClick = {
                             Repo.upsertDuty(o.id, event.id, current)
-                            nav.popBackStack()
+                            if (existing != null) editing = false else nav.popBackStack()
                         },
                         enabled = title.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -383,4 +426,201 @@ private fun PeoplePicker(o: Occasion, selected: List<String>, onDone: (List<Stri
         confirmButton = { TextButton(onClick = { onDone(picked.toList()) }) { Text(s.done) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
     )
+}
+
+/** What everyone sees first: the duty, who does it, the samagri to tick, and WhatsApp buttons. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, canEdit: Boolean, myPhone: String, onEdit: () -> Unit) {
+    val s = S
+    val context = LocalContext.current
+    val me = o.personByPhone(myPhone)
+    val mine = me != null && me.id in d.personIds
+    val mayTick = canEdit || mine
+    val team = d.personIds.mapNotNull { o.person(it) }
+    var picking by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var ownTicks by remember(d.id) { mutableStateOf(if (canEdit) emptySet() else Prefs.ticks(d.id)) }
+    val done = d.done.toSet() + ownTicks
+    val look = eventLook(event.name, MaterialTheme.colorScheme.primary)
+    val hasTime = d.localTime() != null || (d.endDate.isBlank() && event.localTime() != null)
+    val white = Color.White.copy(alpha = 0.92f)
+
+    fun toggle(item: String) {
+        if (canEdit) {
+            Repo.upsertDuty(o.id, event.id, d.copy(done = if (item in d.done) d.done - item else d.done + item))
+        } else {
+            ownTicks = if (item in ownTicks) ownTicks - item else ownTicks + item
+            Prefs.setTicks(d.id, ownTicks)
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Button(
+                    onClick = { WhatsApp.share(context, Messages.duty(o, event, d, s)) },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (canEdit) s.remindAllOnWa else s.shareDuty, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).verticalScroll(rememberScrollState())) {
+            // ---- Coloured header ----
+            Column(Modifier.fillMaxWidth().background(skinBrush()).statusBarsPadding().padding(bottom = 18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White) }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { WhatsApp.share(context, Messages.duty(o, event, d, s)) }) {
+                        Icon(Icons.Default.Share, contentDescription = s.shareDuty, tint = Color.White)
+                    }
+                    if (canEdit) {
+                        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = s.edit, tint = Color.White) }
+                        IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = s.deleteDuty, tint = Color.White) }
+                    }
+                }
+                Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!event.general) Pill(event.name, Color.White.copy(alpha = 0.2f), Color.White, look.icon)
+                    Text(d.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                    IconLine(Icons.Default.Schedule, Fmt.dutyWhen(event, d, s), white)
+                    val venue = d.venue.ifBlank { event.venue }
+                    if (venue.isNotBlank()) IconLine(Icons.Default.Place, venue, white)
+                    IconLine(
+                        Icons.Default.NotificationsActive,
+                        if (hasTime) s.reminderSummary(d.remindFirstMin ?: o.remindFirstMin, d.remindSecondMin ?: o.remindSecondMin) else s.dateOnlyReminder,
+                        white,
+                    )
+                    if (d.family.isNotBlank()) Pill(d.family, Color.White.copy(alpha = 0.2f), Color.White)
+                }
+            }
+
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // ---- Who will do it ----
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ViewLabel(s.whoWillDoIt + " · " + team.size, Modifier.weight(1f))
+                    if (canEdit) TextButton(onClick = { picking = true }) {
+                        Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(" " + s.assignPeople)
+                    }
+                }
+                if (team.isEmpty()) WarnPill(s.noOneYet, Icons.Default.PersonAdd, if (canEdit) ({ picking = true }) else null)
+                team.forEach { p ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(p.name, p.id, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            if (p.phone.isNotBlank()) Text(Phones.pretty(p.phone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (p.phone.isNotBlank()) {
+                            RoundAction(Icons.Default.Call, s.call, LeafGreen) { WhatsApp.call(context, p.phone) }
+                            Spacer(Modifier.width(8.dp))
+                            RoundAction(Icons.AutoMirrored.Filled.Chat, s.sendToPerson, WhatsAppGreen) {
+                                WhatsApp.chat(context, p.phone, Messages.duty(o, event, d, s))
+                            }
+                        }
+                    }
+                }
+
+                // ---- Samagri tick-list ----
+                if (d.items.isNotEmpty()) {
+                    val n = d.items.count { it in done }
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ViewLabel(s.samagri, Modifier.weight(1f))
+                        Text(
+                            s.readyCount(n, d.items.size), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                            color = if (n == d.items.size) LeafGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.outlineVariant)) {
+                        Box(
+                            Modifier.fillMaxWidth(n.toFloat() / d.items.size).height(8.dp).clip(RoundedCornerShape(4.dp))
+                                .background(if (n == d.items.size) LeafGreen else MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                    if (mayTick) Text(s.tapWhenReady, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    d.items.forEach { item ->
+                        val isDone = item in done
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = mayTick) { toggle(item) }
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isDone) LeafGreen else MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                item,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                            )
+                        }
+                    }
+                }
+
+                // ---- Notes ----
+                if (d.notes.isNotBlank()) {
+                    Card(
+                        Modifier.padding(top = 8.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Text(d.notes, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+
+                // ---- Tell the organiser ----
+                if (o.organizerPhone.isNotBlank() && o.organizerPhone != myPhone) {
+                    ViewLabel(s.sendStatus, Modifier.padding(top = 10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(s.statusDone, s.statusOnWay, s.statusNeedHelp).forEach { st ->
+                            AssistChip(
+                                onClick = { WhatsApp.chat(context, o.organizerPhone, Messages.status(d, st, s)) },
+                                label = { Text(st) },
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (picking) {
+        PeoplePicker(o, d.personIds, onDone = { picked ->
+            Repo.upsertDuty(o.id, event.id, d.copy(personIds = picked))
+            picking = false
+        }, onDismiss = { picking = false })
+    }
+    if (confirmDelete) {
+        ConfirmDelete(d.title, onConfirm = {
+            Repo.deleteDuty(o.id, event.id, d.id)
+            nav.popBackStack()
+        }, onDismiss = { confirmDelete = false })
+    }
+}
+
+@Composable
+private fun ViewLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
