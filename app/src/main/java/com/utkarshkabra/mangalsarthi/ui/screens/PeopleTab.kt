@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -72,6 +73,7 @@ import com.utkarshkabra.mangalsarthi.i18n.peopleAdded
 import com.utkarshkabra.mangalsarthi.i18n.pickContacts
 import com.utkarshkabra.mangalsarthi.i18n.pickOneInstead
 import com.utkarshkabra.mangalsarthi.i18n.withoutNumber
+import com.utkarshkabra.mangalsarthi.i18n.writeInHindi
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
@@ -249,6 +251,20 @@ fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text(s.name) }, singleLine = true, enabled = canEdit)
+                // A name typed in English: one tap writes it in Hindi and keeps the English beside it.
+                val english = if (HindiNames.fromEnglish(name) != null) name else if (name.isBlank() && HindiNames.fromEnglish(nameEn) != null) nameEn else ""
+                if (canEdit && english.isNotBlank()) {
+                    TextButton(onClick = {
+                        HindiNames.fromEnglish(english)?.let { hindi ->
+                            if (nameEn.isBlank()) nameEn = english.trim()
+                            name = hindi
+                        }
+                    }) {
+                        Icon(Icons.Default.Translate, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(s.writeInHindi)
+                    }
+                }
                 OutlinedTextField(nameEn, { nameEn = it }, label = { Text(s.englishName + " " + s.optional) }, singleLine = true, enabled = canEdit)
                 OutlinedTextField(
                     phone, { phone = it }, label = { Text(s.mobile) }, singleLine = true, enabled = canEdit,

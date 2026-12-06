@@ -13,3 +13,6 @@ fun Strings.hindiNamesAdded(n: Int): String = pick(
     "$n नाम हिंदी में लिखे गए। लोग में एक बार जांच लें।",
     "$n नावे हिंदीत लिहिली. लोक मध्ये एकदा तपासा.",
 )
+
+val Strings.writeInHindi: String
+    get() = pick("Write in Hindi", "हिंदी में लिखें", "हिंदीत लिहा")
