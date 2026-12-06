@@ -30,6 +30,12 @@ object Messages {
     private fun team(o: Occasion, d: Duty): String =
         d.personIds.mapNotNull { o.person(it)?.name }.joinToString(", ") { shortName(it) }
 
+    /** Samagri and kaam stand out in bold. Stars inside the text would end the bold early, so they are dropped. */
+    private fun bold(text: String): String {
+        val clean = text.replace("*", "").trim()
+        return if (clean.isEmpty()) "" else "*$clean*"
+    }
+
     /** Full duty details, used for the 2-hour reminder and "Share on WhatsApp". */
     fun duty(o: Occasion, e: Event, d: Duty, s: Strings, day: LocalDate? = null): String {
         val sb = StringBuilder()
@@ -43,7 +49,7 @@ object Messages {
         val venue = d.venue.ifBlank { e.venue }
         if (venue.isNotBlank()) sb.append("📍 ").append(venue).append('\n')
         if (d.family.isNotBlank()) sb.append("🏠 ").append(d.family).append('\n')
-        if (d.items.isNotEmpty()) sb.append("📋 ").append(d.items.joinToString(", ")).append('\n')
+        if (d.items.isNotEmpty()) sb.append("📋 ").append(bold(d.items.joinToString(", "))).append('\n')
         val tm = team(o, d)
         if (tm.isNotBlank()) sb.append("👥 ").append(tm).append('\n')
         if (d.notes.isNotBlank()) sb.append("📝 ").append(d.notes).append('\n')
@@ -107,7 +113,7 @@ object Messages {
                 } else if (d.family.isNotBlank()) {
                     sb.append("🏠 ").append(d.family).append('\n')
                 }
-                if (d.items.isNotEmpty()) sb.append("📋 ").append(d.items.joinToString(", ")).append('\n')
+                if (d.items.isNotEmpty()) sb.append("📋 ").append(bold(d.items.joinToString(", "))).append('\n')
                 val tm = team(o, d)
                 if (tm.isNotBlank()) sb.append("👥 ").append(tm).append('\n')
             }
