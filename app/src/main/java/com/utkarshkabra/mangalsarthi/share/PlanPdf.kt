@@ -1,0 +1,518 @@
+package com.utkarshkabra.mangalsarthi.share
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import com.utkarshkabra.mangalsarthi.R
+import com.utkarshkabra.mangalsarthi.data.Duty
+import com.utkarshkabra.mangalsarthi.data.Event
+import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.Person
+import com.utkarshkabra.mangalsarthi.data.Phones
+import com.utkarshkabra.mangalsarthi.data.Role
+import com.utkarshkabra.mangalsarthi.i18n.Fmt
+import com.utkarshkabra.mangalsarthi.i18n.Strings
+import com.utkarshkabra.mangalsarthi.i18n.pdfByDuty
+import com.utkarshkabra.mangalsarthi.i18n.pdfByPerson
+import com.utkarshkabra.mangalsarthi.i18n.pdfColDayTime
+import com.utkarshkabra.mangalsarthi.i18n.pdfColDuties
+import com.utkarshkabra.mangalsarthi.i18n.pdfColDuty
+import com.utkarshkabra.mangalsarthi.i18n.pdfColMobile
+import com.utkarshkabra.mangalsarthi.i18n.pdfColName
+import com.utkarshkabra.mangalsarthi.i18n.pdfColPlace
+import com.utkarshkabra.mangalsarthi.i18n.pdfColRole
+import com.utkarshkabra.mangalsarthi.i18n.pdfColSamagri
+import com.utkarshkabra.mangalsarthi.i18n.pdfColTeam
+import com.utkarshkabra.mangalsarthi.i18n.pdfColTime
+import com.utkarshkabra.mangalsarthi.i18n.pdfColWork
+import com.utkarshkabra.mangalsarthi.i18n.pdfContacts
+import com.utkarshkabra.mangalsarthi.i18n.pdfDaily
+import com.utkarshkabra.mangalsarthi.i18n.pdfDutiesOf
+import com.utkarshkabra.mangalsarthi.i18n.pdfKaryakarta
+import com.utkarshkabra.mangalsarthi.i18n.pdfMadeOn
+import com.utkarshkabra.mangalsarthi.i18n.pdfNoDate
+import com.utkarshkabra.mangalsarthi.i18n.pdfNoDuties
+import com.utkarshkabra.mangalsarthi.i18n.pdfNoOne
+import com.utkarshkabra.mangalsarthi.i18n.pdfPage
+import com.utkarshkabra.mangalsarthi.i18n.pdfPeopleCount
+import com.utkarshkabra.mangalsarthi.i18n.pdfProgram
+import com.utkarshkabra.mangalsarthi.i18n.pdfSummary
+import com.utkarshkabra.mangalsarthi.i18n.pdfVendors
+import com.utkarshkabra.mangalsarthi.i18n.pdfWithoutDuty
+import com.utkarshkabra.mangalsarthi.ui.theme.Skin
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+
+/**
+ * Printable A4 PDFs of a plan, drawn on the phone: the whole programme, a duty checklist,
+ * each person's duties, and the contact list. Each one is made fresh from the plan as it is now.
+ */
+object PlanPdf {
+    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS }
+
+    class Result(val file: File, val uri: Uri, val pages: Int, val title: String)
+
+    fun title(kind: Kind, o: Occasion, s: Strings, personId: String?): String = when (kind) {
+        Kind.PROGRAM -> s.pdfProgram
+        Kind.BY_DUTY -> s.pdfByDuty
+        Kind.BY_PERSON -> personId?.let { o.person(it) }?.let { s.pdfDutiesOf(it.name) } ?: s.pdfByPerson
+        Kind.CONTACTS -> s.pdfContacts
+    }
+
+    fun make(context: Context, o: Occasion, kind: Kind, s: Strings, skin: Skin, personId: String? = null): Result {
+        val title = title(kind, o, s, personId)
+        // Drawn twice: the first time only counts the pages, so every footer can say "page 2 of 5".
+        val counter = Writer(context, skin, o, s, title, 0)
+        draw(counter, o, kind, s, personId)
+        val pages = counter.close()
+
+        val w = Writer(context, skin, o, s, title, pages)
+        draw(w, o, kind, s, personId)
+        val dir = File(context.cacheDir, "pdfs").apply { mkdirs() }
+        val dayAgo = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        dir.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach { it.delete() }
+        val safe = "${o.name} - $title".replace(Regex("""[\\/:*?"<>|\r\n]"""), " ").replace(Regex("""\s+"""), " ").trim()
+        val file = File(dir, "$safe.pdf")
+        w.save(file)
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".plans", file)
+        return Result(file, uri, pages, title)
+    }
+
+    private fun draw(w: Writer, o: Occasion, kind: Kind, s: Strings, personId: String?) {
+        w.newPage()
+        when (kind) {
+            Kind.PROGRAM -> program(w, o, s)
+            Kind.BY_DUTY -> byDuty(w, o, s)
+            Kind.BY_PERSON -> byPerson(w, o, s, personId)
+            Kind.CONTACTS -> contacts(w, o, s)
+        }
+    }
+
+    // ---------- The four reports ----------
+
+    private fun program(w: Writer, o: Occasion, s: Strings) {
+        w.note(s.pdfSummary(o.events.size, o.allDuties().size, o.people.size))
+        val cols = listOf(Col(s.pdfColTime, 1.25f), Col(s.pdfColDuty, 2.3f), Col(s.pdfColTeam, 2.2f), Col(s.pdfColSamagri, 2.2f))
+        val (general, dated, undated) = eventGroups(o)
+        fun events(list: List<Event>) {
+            for (e in list) {
+                val sub = listOf(
+                    e.localTime()?.let { Fmt.time(it, s) } ?: "",
+                    e.venue,
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                w.heading(e.name, sub, e.notes)
+                val duties = e.duties.sortedWith(compareBy<Duty>({ it.startDate() ?: e.localDate() ?: LocalDate.MIN }, { timeOf(e, it) ?: LocalTime.MAX }))
+                if (duties.isEmpty()) {
+                    w.note(s.pdfNoDuties)
+                    continue
+                }
+                w.table(cols, duties.map { d ->
+                    listOf(
+                        Cell(whenInEvent(e, d, s)),
+                        Cell(d.title, listOf(d.family, d.venue.takeIf { it != e.venue } ?: "", d.notes).filter { it.isNotBlank() }.joinToString(" · "), bold = true),
+                        team(o, d, s, phones = false),
+                        Cell(d.items.joinToString(", ")),
+                    )
+                })
+            }
+        }
+        if (general.isNotEmpty()) { w.section(s.throughoutOccasion); events(general) }
+        for ((day, list) in dated) { w.section(Fmt.dayLong(day, s), day.year.toString()); events(list) }
+        if (undated.isNotEmpty()) { w.section(s.pdfNoDate); events(undated) }
+    }
+
+    private fun byDuty(w: Writer, o: Occasion, s: Strings) {
+        w.note(s.pdfSummary(o.events.size, o.allDuties().size, o.people.size))
+        val cols = listOf(Col("", 0.32f, checkbox = true), Col(s.pdfColTime, 1.15f), Col(s.pdfColDuty, 2.3f), Col(s.pdfColTeam, 2.6f), Col(s.pdfColSamagri, 2.0f))
+        val all = o.allDuties()
+        val daily = all.filter { (e, d) -> d.days().size > 1 || (d.startDate() == null && e.localDate() == null && e.general) }
+        val byDay = all.filter { it !in daily && (it.second.startDate() ?: it.first.localDate()) != null }
+            .groupBy { (e, d) -> d.startDate() ?: e.localDate()!! }.toSortedMap()
+        val undated = all.filter { it !in daily && (it.second.startDate() ?: it.first.localDate()) == null }
+        fun rows(list: List<Pair<Event, Duty>>, showDays: Boolean) = list
+            .sortedWith(compareBy({ timeOf(it.first, it.second) ?: LocalTime.MAX }, { it.first.name }))
+            .map { (e, d) ->
+                val t = timeOf(e, d)?.let { Fmt.time(it, s) } ?: ""
+                val time = if (showDays) listOf(dailyRange(d, s), t).filter { it.isNotBlank() }.joinToString("\n") else t
+                listOf(
+                    Cell(""),
+                    Cell(time),
+                    Cell(d.title, listOf(if (e.general) "" else e.name, d.family).filter { it.isNotBlank() }.joinToString(" · "), bold = true),
+                    team(o, d, s, phones = true),
+                    Cell(d.items.joinToString(", ")),
+                )
+            }
+        if (daily.isNotEmpty()) { w.section(s.pdfDaily); w.table(cols, rows(daily, true)) }
+        for ((day, list) in byDay) { w.section(Fmt.dayLong(day, s), day.year.toString()); w.table(cols, rows(list, false)) }
+        if (undated.isNotEmpty()) { w.section(s.pdfNoDate); w.table(cols, rows(undated, false)) }
+    }
+
+    private fun byPerson(w: Writer, o: Occasion, s: Strings, personId: String?) {
+        val cols = listOf(Col(s.pdfColDayTime, 1.7f), Col(s.pdfColDuty, 2.5f), Col(s.pdfColPlace, 1.5f), Col(s.pdfColSamagri, 2.1f))
+        val dutiesOf = { p: Person ->
+            o.allDuties().filter { p.id in it.second.personIds }
+                .sortedWith(compareBy({ it.second.startDate() ?: it.first.localDate() ?: LocalDate.MAX }, { timeOf(it.first, it.second) ?: LocalTime.MAX }))
+        }
+        val people = if (personId != null) listOfNotNull(o.person(personId)) else o.people.sortedBy { it.name }
+        val withDuties = people.filter { dutiesOf(it).isNotEmpty() || personId != null }
+        if (personId == null) w.note(s.pdfPeopleCount(withDuties.size))
+        for (p in withDuties) {
+            val list = dutiesOf(p)
+            w.person(p.name, Phones.pretty(p.phone), list.size)
+            if (list.isEmpty()) { w.note(s.pdfNoDuties); continue }
+            w.table(cols, list.map { (e, d) ->
+                listOf(
+                    Cell(dayAndTime(e, d, s)),
+                    Cell(d.title, listOf(if (e.general) "" else e.name, d.family).filter { it.isNotBlank() }.joinToString(" · "), bold = true),
+                    Cell(d.venue.ifBlank { e.venue }),
+                    Cell(d.items.joinToString(", "), d.notes),
+                )
+            })
+        }
+        if (personId == null) {
+            val free = o.people.filter { dutiesOf(it).isEmpty() }.sortedBy { it.name }
+            if (free.isNotEmpty()) {
+                w.section(s.pdfWithoutDuty, free.size.toString())
+                w.paragraph(free.joinToString(",  ") { it.name })
+            }
+        }
+    }
+
+    private fun contacts(w: Writer, o: Occasion, s: Strings) {
+        val cols = listOf(Col("#", 0.42f), Col(s.pdfColName, 2.9f), Col(s.pdfColMobile, 1.7f), Col(s.pdfColRole, 1.2f), Col(s.pdfColDuties, 0.9f))
+        val count = { p: Person -> o.allDuties().count { p.id in it.second.personIds } }
+        val people = o.people.sortedWith(compareByDescending<Person> { it.role }.thenBy { it.name })
+        w.note(s.pdfPeopleCount(people.size))
+        w.table(cols, people.mapIndexed { i, p ->
+            listOf(
+                Cell((i + 1).toString()),
+                Cell(p.name, p.nameEn.takeIf { it.isNotBlank() && it != p.name } ?: "", bold = true),
+                Cell(Phones.pretty(p.phone).ifBlank { "—" }),
+                Cell(when (p.role) { Role.ORGANIZER -> s.roleOrganizer; Role.COLLABORATOR -> s.roleCollaborator; else -> s.pdfKaryakarta }),
+                Cell(count(p).toString()),
+            )
+        })
+        if (o.vendors.isNotEmpty()) {
+            w.section(s.pdfVendors, o.vendors.size.toString())
+            val vcols = listOf(Col("#", 0.42f), Col(s.pdfColWork, 2.4f), Col(s.pdfColName, 2.4f), Col(s.pdfColMobile, 1.9f))
+            w.table(vcols, o.vendors.sortedBy { it.category }.mapIndexed { i, v ->
+                listOf(Cell((i + 1).toString()), Cell(v.category, bold = true), Cell(v.name), Cell(Phones.pretty(v.phone).ifBlank { "—" }))
+            })
+        }
+    }
+
+    // ---------- Helpers ----------
+
+    private fun eventGroups(o: Occasion): Triple<List<Event>, Map<LocalDate, List<Event>>, List<Event>> {
+        val byTime = compareBy<Event>({ it.localTime() ?: LocalTime.MAX }, { it.name })
+        val general = o.events.filter { it.general }.sortedWith(byTime)
+        val dated = o.events.filter { !it.general && it.localDate() != null }.groupBy { it.localDate()!! }.toSortedMap()
+            .mapValues { (_, v) -> v.sortedWith(byTime) }
+        val undated = o.events.filter { !it.general && it.localDate() == null }.sortedWith(byTime)
+        return Triple(general, dated, undated)
+    }
+
+    private fun timeOf(e: Event, d: Duty): LocalTime? = d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
+
+    private fun dailyRange(d: Duty, s: Strings): String {
+        val days = d.days()
+        return if (days.size > 1) s.everyDay(Fmt.dateShort(days.first(), s), Fmt.dateShort(days.last(), s)) else ""
+    }
+
+    /** Time of a duty inside its event's block: just the time, or its own day when it differs from the event's. */
+    private fun whenInEvent(e: Event, d: Duty, s: Strings): String {
+        val t = timeOf(e, d)?.let { Fmt.time(it, s) } ?: ""
+        val daily = dailyRange(d, s)
+        if (daily.isNotBlank()) return listOf(daily, t).filter { it.isNotBlank() }.joinToString("\n")
+        val day = d.startDate()
+        return if (day != null && day != e.localDate()) listOf(Fmt.dateShort(day, s), t).filter { it.isNotBlank() }.joinToString("\n") else t
+    }
+
+    private fun dayAndTime(e: Event, d: Duty, s: Strings): String {
+        val daily = dailyRange(d, s)
+        val t = timeOf(e, d)?.let { Fmt.time(it, s) } ?: ""
+        if (daily.isNotBlank()) return listOf(daily, t).filter { it.isNotBlank() }.joinToString("\n")
+        val day = d.startDate() ?: e.localDate()
+        val dayText = day?.let { Fmt.dateShort(it, s) + ", " + Fmt.weekdayShort(it, s) } ?: if (e.general) s.throughoutOccasion else ""
+        return listOf(dayText, t).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    private fun team(o: Occasion, d: Duty, s: Strings, phones: Boolean): Cell {
+        val people = d.personIds.mapNotNull { o.person(it) }
+        if (people.isEmpty()) return Cell(s.pdfNoOne, warn = true)
+        val text = if (phones) people.joinToString("\n") { p -> if (p.phone.isBlank()) p.name else p.name + "  " + Phones.pretty(p.phone) }
+        else people.joinToString(", ") { it.name }
+        return Cell(text)
+    }
+
+    // ---------- Drawing ----------
+
+    private class Col(val title: String, val weight: Float, val checkbox: Boolean = false)
+
+    private class Cell(val text: String, val sub: String = "", val bold: Boolean = false, val warn: Boolean = false)
+
+    private class Writer(
+        context: Context,
+        skin: Skin,
+        val o: Occasion,
+        val s: Strings,
+        val title: String,
+        val totalPages: Int,
+    ) {
+        val doc = PdfDocument()
+        private var page: PdfDocument.Page? = null
+        private lateinit var c: Canvas
+        var y = 0f
+        var pageNo = 0
+
+        private val regular: Typeface = ResourcesCompat.getFont(context, R.font.mukta_regular) ?: Typeface.DEFAULT
+        private val semibold: Typeface = ResourcesCompat.getFont(context, R.font.mukta_semibold) ?: Typeface.DEFAULT_BOLD
+        private val bold: Typeface = ResourcesCompat.getFont(context, R.font.mukta_bold) ?: Typeface.DEFAULT_BOLD
+        private val display: Typeface = ResourcesCompat.getFont(context, R.font.yatra_one) ?: bold
+
+        private val primary = skin.primary.toArgb()
+        private val deep = skin.deep.toArgb()
+        private val accent = skin.accent.toArgb()
+        private val tint = skin.tint.toArgb()
+        private val tint2 = skin.tint2.toArgb()
+        private val ink = 0xFF2B1A1A.toInt()
+        private val muted = 0xFF6E5E5E.toInt()
+        private val rule = 0xFFE7DAD4.toInt()
+        private val warnColor = 0xFFB3261E.toInt()
+        private val white = 0xFFFFFFFF.toInt()
+
+        private val made = s.pdfMadeOn(Fmt.dateShort(LocalDate.now(), s) + " " + LocalDate.now().year + ", " + Fmt.time(LocalTime.now(), s))
+
+        private fun paint(tf: Typeface, size: Float, color: Int) =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = size; this.color = color }
+
+        private fun layout(
+            text: CharSequence, p: TextPaint, width: Float,
+            align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, maxLines: Int = Int.MAX_VALUE,
+        ): StaticLayout =
+            StaticLayout.Builder.obtain(text, 0, text.length, p, width.toInt().coerceAtLeast(1))
+                .setAlignment(align)
+                .setLineSpacing(0f, 1.0f)
+                .setIncludePad(false)
+                .setMaxLines(maxLines)
+                .setEllipsize(if (maxLines == Int.MAX_VALUE) null else TextUtils.TruncateAt.END)
+                .build()
+
+        private fun put(l: StaticLayout, x: Float, top: Float) {
+            c.save(); c.translate(x, top); l.draw(c); c.restore()
+        }
+
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private fun rect(l: Float, t: Float, r: Float, b: Float, color: Int, radius: Float = 0f) {
+            fill.shader = null; fill.color = color; fill.style = Paint.Style.FILL
+            if (radius > 0f) c.drawRoundRect(RectF(l, t, r, b), radius, radius, fill) else c.drawRect(l, t, r, b, fill)
+        }
+
+        fun newPage() {
+            page?.let { footer(); doc.finishPage(it) }
+            pageNo++
+            val p = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
+            page = p
+            c = p.canvas
+            if (pageNo == 1) bigHeader() else smallHeader()
+        }
+
+        /** Starts a new page when [h] points would not fit. Returns true if it did. */
+        fun ensure(h: Float): Boolean {
+            if (y + h <= H - BOTTOM) return false
+            newPage()
+            return true
+        }
+
+        private fun bigHeader() {
+            val band = 112f
+            fill.style = Paint.Style.FILL
+            fill.shader = LinearGradient(0f, 0f, W.toFloat(), band, primary, deep, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, W.toFloat(), band, fill)
+            fill.shader = null
+            // A string of marigold beads along the top, like a toran.
+            var x = 10f
+            var i = 0
+            while (x < W) {
+                fill.color = if (i % 3 == 2) white else accent
+                c.drawCircle(x, 7f, 3.2f, fill)
+                x += 13f; i++
+            }
+            rect(0f, band, W.toFloat(), band + 3f, accent)
+
+            val right = layout(listOf(Fmt.occasionRange(o, s), s.appName).filter { it.isNotBlank() }.joinToString("\n"), paint(semibold, 10f, white), 150f, Layout.Alignment.ALIGN_OPPOSITE)
+            put(right, W - M - 150f, 30f)
+            val name = layout(o.name, paint(display, 24f, white), CW - 165f, maxLines = 2)
+            put(name, M, 24f)
+            val sub = layout(title, paint(semibold, 13f, white), CW - 165f, maxLines = 1)
+            put(sub, M, 24f + name.height + 4f)
+            y = band + 20f
+        }
+
+        private fun smallHeader() {
+            val l = layout(o.name + "  ·  " + title, paint(semibold, 9.5f, primary), CW, maxLines = 1)
+            put(l, M, 22f)
+            rect(M, 22f + l.height + 5f, W - M, 22f + l.height + 6f, rule)
+            y = 22f + l.height + 16f
+        }
+
+        private fun footer() {
+            rect(M, H - 30f, W - M, H - 29.5f, rule)
+            val p = paint(regular, 8.5f, muted)
+            put(layout(s.appName + "  ·  " + made, p, CW * 0.7f, maxLines = 1), M, H - 25f)
+            put(layout(s.pdfPage(pageNo, totalPages), p, CW * 0.3f, Layout.Alignment.ALIGN_OPPOSITE, 1), W - M - CW * 0.3f, H - 25f)
+        }
+
+        fun note(text: String) {
+            val l = layout(text, paint(regular, 10f, muted), CW)
+            ensure(l.height + 8f)
+            put(l, M, y)
+            y += l.height + 10f
+        }
+
+        fun paragraph(text: String) {
+            val l = layout(text, paint(regular, 10.5f, ink), CW)
+            // A long paragraph is split line by line across pages.
+            var line = 0
+            while (line < l.lineCount) {
+                val h = (l.getLineBottom(line) - l.getLineTop(line)).toFloat()
+                ensure(h)
+                val sub = layout(text.substring(l.getLineStart(line), l.getLineEnd(line)), paint(regular, 10.5f, ink), CW)
+                put(sub, M, y)
+                y += h
+                line++
+            }
+            y += 8f
+        }
+
+        /** A day or group heading: a soft band with a coloured edge. */
+        fun section(text: String, side: String = "") {
+            ensure(34f + 70f)
+            y += 4f
+            rect(M, y, W - M, y + 26f, tint2, 6f)
+            rect(M, y, M + 4f, y + 26f, primary, 2f)
+            val l = layout(text, paint(bold, 12.5f, deep), CW - 90f, maxLines = 1)
+            put(l, M + 12f, y + (26f - l.height) / 2f)
+            if (side.isNotBlank()) {
+                val r = layout(side, paint(semibold, 10f, muted), 80f, Layout.Alignment.ALIGN_OPPOSITE, 1)
+                put(r, W - M - 88f, y + (26f - r.height) / 2f)
+            }
+            y += 34f
+        }
+
+        /** An event's name with its time and place, and its note. */
+        fun heading(text: String, sub: String, note: String = "") {
+            val t = layout(text, paint(bold, 12f, ink), CW)
+            val sl = if (sub.isNotBlank()) layout(sub, paint(regular, 10f, primary), CW) else null
+            val nl = if (note.isNotBlank()) layout(note, paint(regular, 9.5f, muted), CW) else null
+            val h = t.height + (sl?.height ?: 0) + (nl?.height ?: 0) + 6f
+            ensure(h + 50f)
+            put(t, M, y); y += t.height
+            sl?.let { put(it, M, y); y += it.height }
+            nl?.let { put(it, M, y); y += it.height }
+            y += 6f
+        }
+
+        /** A person's name, number and how many duties they have. */
+        fun person(name: String, phone: String, count: Int) {
+            ensure(36f + 60f)
+            y += 4f
+            rect(M, y, W - M, y + 28f, tint2, 6f)
+            fill.color = primary
+            c.drawCircle(M + 15f, y + 14f, 9f, fill)
+            val initial = layout(name.trim().take(1), paint(bold, 10f, white), 18f, Layout.Alignment.ALIGN_CENTER, 1)
+            put(initial, M + 6f, y + 14f - initial.height / 2f)
+            val l = layout(name + if (phone.isNotBlank()) "   $phone" else "", paint(bold, 12f, deep), CW - 110f, maxLines = 1)
+            put(l, M + 32f, y + (28f - l.height) / 2f)
+            val r = layout(s.pdfColDuties + ": " + count, paint(semibold, 10f, muted), 90f, Layout.Alignment.ALIGN_OPPOSITE, 1)
+            put(r, W - M - 98f, y + (28f - r.height) / 2f)
+            y += 36f
+        }
+
+        fun table(cols: List<Col>, rows: List<List<Cell>>) {
+            val total = cols.sumOf { it.weight.toDouble() }.toFloat()
+            val widths = cols.map { CW * it.weight / total }
+            val pad = 5f
+            val headPaint = paint(semibold, 9.5f, white)
+            val mainPaint = paint(regular, 10f, ink)
+            val boldPaint = paint(semibold, 10.5f, ink)
+            val subPaint = paint(regular, 9f, muted)
+            val warnPaint = paint(semibold, 10f, warnColor)
+
+            fun header() {
+                val ls = cols.mapIndexed { i, col -> layout(col.title, headPaint, widths[i] - 2 * pad, maxLines = 2) }
+                val h = (ls.maxOf { it.height } + 2 * pad).toFloat()
+                rect(M, y, W - M, y + h, primary, 4f)
+                var x = M
+                ls.forEachIndexed { i, l -> put(l, x + pad, y + pad); x += widths[i] }
+                y += h
+            }
+
+            val headH = 9.5f * 1.4f + 2 * pad
+            ensure(headH + 40f)
+            header()
+            rows.forEachIndexed { r, row ->
+                val mains = row.mapIndexed { i, cell ->
+                    val p = when { cell.warn -> warnPaint; cell.bold -> boldPaint; else -> mainPaint }
+                    if (cols[i].checkbox || cell.text.isBlank()) null else layout(cell.text, p, widths[i] - 2 * pad)
+                }
+                val subs = row.mapIndexed { i, cell -> if (cell.sub.isBlank()) null else layout(cell.sub, subPaint, widths[i] - 2 * pad) }
+                val h = row.indices.maxOf { i -> (mains[i]?.height ?: 0) + (subs[i]?.height ?: 0) + if (subs[i] != null && mains[i] != null) 2 else 0 }.toFloat()
+                    .coerceAtLeast(12f) + 2 * pad
+                if (ensure(h)) header()
+                if (r % 2 == 1) rect(M, y, W - M, y + h, tint)
+                var x = M
+                row.indices.forEach { i ->
+                    if (cols[i].checkbox) {
+                        fill.color = primary; fill.style = Paint.Style.STROKE; fill.strokeWidth = 1f
+                        c.drawRoundRect(RectF(x + pad, y + pad + 1f, x + pad + 10f, y + pad + 11f), 2f, 2f, fill)
+                        fill.style = Paint.Style.FILL
+                    }
+                    var top = y + pad
+                    mains[i]?.let { put(it, x + pad, top); top += it.height + 2f }
+                    subs[i]?.let { put(it, x + pad, top) }
+                    x += widths[i]
+                }
+                rect(M, y + h - 0.6f, W - M, y + h, rule)
+                y += h
+            }
+            y += 12f
+        }
+
+        /** Finishes the last page and returns how many pages there were. */
+        fun close(): Int {
+            page?.let { footer(); doc.finishPage(it) }
+            page = null
+            doc.close()
+            return pageNo
+        }
+
+        fun save(file: File) {
+            page?.let { footer(); doc.finishPage(it) }
+            page = null
+            file.outputStream().use { doc.writeTo(it) }
+            doc.close()
+        }
+    }
+
+    // A4 in PDF points, with margins.
+    private const val W = 595
+    private const val H = 842
+    private const val M = 36f
+    private const val CW = W - 2 * M
+    private const val BOTTOM = 44f
+}
