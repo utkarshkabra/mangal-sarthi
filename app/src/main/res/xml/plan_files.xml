@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plan files the app attaches to WhatsApp messages. Only this cache folder is shared. -->
+<!-- Plan files the app attaches to WhatsApp messages, and the app update handed to Android's installer.
+     Only these two cache folders are shared. -->
 <paths>
     <cache-path name="plans" path="plans/" />
+    <cache-path name="updates" path="updates/" />
 </paths>
