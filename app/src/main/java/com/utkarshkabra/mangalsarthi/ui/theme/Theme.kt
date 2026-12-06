@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -97,6 +98,13 @@ val Mukta = FontFamily(
     Font(R.font.mukta_bold, FontWeight.ExtraBold),
 )
 
+/** Festive lettering for the occasion name on the आज screen. */
+val Yatra = FontFamily(Font(R.font.yatra_one, FontWeight.Normal))
+
+/** Header colour band of the current skin, from its main colour to its deep shade. */
+@Composable
+fun skinBrush(): Brush = Brush.linearGradient(listOf(LocalSkin.current.primary, LocalSkin.current.deep))
+
 private fun TextStyle.m(size: Int? = null, line: Int? = null): TextStyle = copy(
     fontFamily = Mukta,
     fontSize = size?.sp ?: fontSize,
@@ -113,10 +121,10 @@ private val type = Typography(
     headlineMedium = base.headlineMedium.m(28, 34),
     headlineSmall = base.headlineSmall.m(25, 31),
     titleLarge = base.titleLarge.m(22, 28),
-    titleMedium = base.titleMedium.m(18, 24),
-    titleSmall = base.titleSmall.m(16, 22),
-    bodyLarge = base.bodyLarge.m(17, 24),
-    bodyMedium = base.bodyMedium.m(15, 21),
+    titleMedium = base.titleMedium.m(17, 23),
+    titleSmall = base.titleSmall.m(15, 20),
+    bodyLarge = base.bodyLarge.m(16, 22),
+    bodyMedium = base.bodyMedium.m(15, 20),
     bodySmall = base.bodySmall.m(14, 19),
     labelLarge = base.labelLarge.m(15, 20),
     labelMedium = base.labelMedium.m(13, 18),
