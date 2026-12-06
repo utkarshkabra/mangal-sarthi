@@ -52,6 +52,7 @@ import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.appColour
 import com.utkarshkabra.mangalsarthi.i18n.quietNight
 import com.utkarshkabra.mangalsarthi.i18n.quietNightHelp
 import com.utkarshkabra.mangalsarthi.reminders.Notifications
@@ -63,6 +64,7 @@ import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
+import com.utkarshkabra.mangalsarthi.ui.components.SkinPicker
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import kotlinx.coroutines.launch
@@ -103,6 +105,9 @@ fun SettingsScreen(nav: NavController) {
                     }, label = { Text(label) })
                 }
             }
+
+            SectionHeader(s.appColour)
+            SkinPicker()
 
             SectionHeader(s.profile)
             OutlinedTextField(name, { name = it }, label = { Text(s.yourName) }, singleLine = true, modifier = Modifier.fillMaxWidth())

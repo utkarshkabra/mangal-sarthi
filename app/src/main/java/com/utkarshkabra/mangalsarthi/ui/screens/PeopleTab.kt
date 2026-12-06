@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
@@ -69,8 +70,10 @@ import com.utkarshkabra.mangalsarthi.i18n.withoutNumber
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
+import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 
@@ -141,11 +144,15 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
         items(people, key = { it.id }) { p ->
             Card(
                 Modifier.fillMaxWidth().clickable { editing = p },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (p.phone.isBlank()) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
             ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(p.name, p.id, 42.dp, muted = p.phone.isBlank())
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Row {
@@ -158,15 +165,12 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean) {
                     }
                     if (p.role >= Role.COLLABORATOR) {
                         Tag(if (p.role == Role.ORGANIZER) s.roleOrganizer else s.roleCollaborator)
+                        Spacer(Modifier.width(8.dp))
                     }
                     if (p.phone.isNotBlank()) {
-                        IconButton(onClick = { WhatsApp.call(context, p.phone) }) {
-                            Icon(Icons.Default.Call, contentDescription = s.call, tint = LeafGreen)
-                        }
+                        RoundAction(Icons.Default.Call, s.call, LeafGreen) { WhatsApp.call(context, p.phone) }
                     } else if (canEdit) {
-                        IconButton(onClick = { editing = p }) {
-                            Icon(Icons.Default.PersonSearch, contentDescription = s.numberFromContacts, tint = MaterialTheme.colorScheme.error)
-                        }
+                        RoundAction(Icons.Default.PersonSearch, s.numberFromContacts, MaterialTheme.colorScheme.error) { editing = p }
                     }
                 }
             }
