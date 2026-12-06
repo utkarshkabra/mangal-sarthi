@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
@@ -69,18 +70,22 @@ import com.utkarshkabra.mangalsarthi.i18n.filterNoDuty
 import com.utkarshkabra.mangalsarthi.i18n.filterNoNumber
 import com.utkarshkabra.mangalsarthi.i18n.noNumber
 import com.utkarshkabra.mangalsarthi.i18n.numberFromContacts
+import com.utkarshkabra.mangalsarthi.i18n.pdfDownload
+import com.utkarshkabra.mangalsarthi.i18n.pdfPersonButton
 import com.utkarshkabra.mangalsarthi.i18n.peopleAdded
 import com.utkarshkabra.mangalsarthi.i18n.pickContacts
 import com.utkarshkabra.mangalsarthi.i18n.pickOneInstead
 import com.utkarshkabra.mangalsarthi.i18n.withoutNumber
 import com.utkarshkabra.mangalsarthi.i18n.writeInHindi
 import com.utkarshkabra.mangalsarthi.share.Messages
+import com.utkarshkabra.mangalsarthi.share.PlanPdf
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.CountChip
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
+import com.utkarshkabra.mangalsarthi.ui.components.PdfMaker
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.SearchPill
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
@@ -93,7 +98,10 @@ const val PF_NO_DUTY = 3
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, setFilter: (Int) -> Unit) {
+fun PeopleTab(
+    nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, setFilter: (Int) -> Unit,
+    makePdf: PdfMaker = { _, _ -> }, openPdf: () -> Unit = {},
+) {
     val s = S
     val context = LocalContext.current
     var editing by remember { mutableStateOf<Person?>(null) }
@@ -120,7 +128,7 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, se
                 else -> true
             }
         }
-        .filter { query.isBlank() || it.name.contains(query, true) || it.nameEn.contains(query, true) || it.phone.contains(query) }
+        .filter { HindiNames.matches(it, query) }
         .sortedWith(compareByDescending<Person> { it.role }.thenBy { it.phone.isNotBlank() }.thenBy { it.name })
 
     LazyColumn(
@@ -149,7 +157,11 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, se
             }
         }
         item {
-            SearchPill(query, { query = it }, s.search + " · " + s.peopleCount(o.people.size))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SearchPill(query, { query = it }, s.search + " · " + s.peopleCount(o.people.size), Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                RoundAction(Icons.Default.PictureAsPdf, s.pdfDownload, MaterialTheme.colorScheme.primary, size = 44.dp, onClick = openPdf)
+            }
         }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,7 +211,7 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, se
     }
 
     editing?.let { p ->
-        PersonDialog(o, p, canEdit, onDismiss = { editing = null })
+        PersonDialog(o, p, canEdit, onDismiss = { editing = null }, onPdf = { editing = null; makePdf(PlanPdf.Kind.BY_PERSON, p.id) })
     }
     if (askContacts) {
         AlertDialog(
@@ -223,7 +235,7 @@ fun PeopleTab(nav: NavController, o: Occasion, canEdit: Boolean, filter: Int, se
 }
 
 @Composable
-fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -> Unit) {
+fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -> Unit, onPdf: (() -> Unit)? = null) {
     val s = S
     val context = LocalContext.current
     val isNew = o.people.none { it.id == initial.id }
@@ -297,6 +309,11 @@ fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -
                             leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) })
                     }
                 }
+                // Their own duties as a PDF, ready to send to them.
+                if (!isNew && onPdf != null && o.allDuties().any { initial.id in it.second.personIds }) {
+                    AssistChip(onClick = onPdf, label = { Text(s.pdfPersonButton) },
+                        leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) })
+                }
                 if (canEdit && !isNew && initial.role != Role.ORGANIZER) {
                     TextButton(onClick = { confirmDelete = true }) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
                 }
@@ -306,7 +323,9 @@ fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -
             if (canEdit) TextButton(
                 enabled = name.isNotBlank() && !duplicate,
                 onClick = {
-                    Repo.upsertPeople(o.id, listOf(initial.copy(name = name.trim(), nameEn = nameEn.trim(), phone = norm, role = role)))
+                    // A name saved only in Hindi gets its English too, so it can be found by typing in English.
+                    val en = nameEn.trim().ifBlank { HindiNames.toEnglish(name.trim()) }
+                    Repo.upsertPeople(o.id, listOf(initial.copy(name = name.trim(), nameEn = en, phone = norm, role = role)))
                     onDismiss()
                 },
             ) { Text(s.save) } else TextButton(onClick = onDismiss) { Text(s.ok) }
