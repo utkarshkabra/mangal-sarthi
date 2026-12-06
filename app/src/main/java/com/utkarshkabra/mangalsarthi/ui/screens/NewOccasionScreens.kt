@@ -50,6 +50,7 @@ import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
 import java.time.LocalDate
@@ -110,9 +111,23 @@ fun CreateFromTemplateScreen(nav: NavController, templateId: String) {
     var name by rememberSaveable { mutableStateOf("") }
     var mainDate by rememberSaveable { mutableStateOf(Dates.fmt(LocalDate.now().plusDays(30))) }
 
-    Scaffold(topBar = { MsTopBar(Templates.name(template, s.code), onBack = { nav.popBackStack() }) }) { pad ->
+    fun create() {
+        val now = System.currentTimeMillis()
+        val d = Dates.parseDate(mainDate) ?: LocalDate.now()
+        val occ = PlanOps.withOrganizer(
+            Templates.apply(template, name.trim(), d, s.code, now),
+            profile.name, profile.phone, now,
+        )
+        Repo.write(occ)
+        nav.navigate(Routes.occ(occ.id)) { popUpTo(Routes.HOME) }
+    }
+
+    Scaffold(
+        topBar = { MsTopBar(Templates.name(template, s.code), onBack = { nav.popBackStack() }) },
+        bottomBar = { SaveBar(s.create, enabled = name.isNotBlank(), onSave = { create() }) },
+    ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             OutlinedTextField(
@@ -122,21 +137,6 @@ fun CreateFromTemplateScreen(nav: NavController, templateId: String) {
             )
             DateField(s.mainDate, mainDate) { mainDate = it }
             Text(s.mainDateHelp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    val now = System.currentTimeMillis()
-                    val d = Dates.parseDate(mainDate) ?: LocalDate.now()
-                    val occ = PlanOps.withOrganizer(
-                        Templates.apply(template, name.trim(), d, s.code, now),
-                        profile.name, profile.phone, now,
-                    )
-                    Repo.write(occ)
-                    nav.navigate(Routes.occ(occ.id)) { popUpTo(Routes.HOME) }
-                },
-                enabled = name.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text(s.create, style = MaterialTheme.typography.titleMedium) }
         }
     }
 }
@@ -156,9 +156,23 @@ fun CopyOccasionScreen(nav: NavController) {
     var events by rememberSaveable { mutableStateOf(true) }
     var assignments by rememberSaveable { mutableStateOf(true) }
 
-    Scaffold(topBar = { MsTopBar(s.copyTitle, onBack = { nav.popBackStack() }) }) { pad ->
+    fun create() {
+        val src = source ?: return
+        val occ = PlanOps.copyFrom(
+            src, name.trim(), oldMain, newMain,
+            PlanOps.CopyOptions(people, vendors, events, assignments),
+            profile.name, profile.phone, System.currentTimeMillis(),
+        )
+        Repo.write(occ)
+        nav.navigate(Routes.occ(occ.id)) { popUpTo(Routes.HOME) }
+    }
+
+    Scaffold(
+        topBar = { MsTopBar(s.copyTitle, onBack = { nav.popBackStack() }) },
+        bottomBar = { SaveBar(s.create, enabled = source != null && name.isNotBlank(), onSave = { create() }) },
+    ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SectionHeader(s.copySource)
@@ -196,21 +210,6 @@ fun CopyOccasionScreen(nav: NavController) {
                     Text(s.datesShift(ChronoUnit.DAYS.between(a, b)), color = MaterialTheme.colorScheme.secondary)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    val src = source ?: return@Button
-                    val occ = PlanOps.copyFrom(
-                        src, name.trim(), oldMain, newMain,
-                        PlanOps.CopyOptions(people, vendors, events, assignments),
-                        profile.name, profile.phone, System.currentTimeMillis(),
-                    )
-                    Repo.write(occ)
-                    nav.navigate(Routes.occ(occ.id)) { popUpTo(Routes.HOME) }
-                },
-                enabled = source != null && name.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text(s.create, style = MaterialTheme.typography.titleMedium) }
         }
     }
 }
