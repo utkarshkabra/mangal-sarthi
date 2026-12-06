@@ -57,8 +57,6 @@ fun Strings.liveViewMessage(name: String, link: String, apk: String): String = p
     "📋 *$name* · लाइव प्लान\n\nदाबून मंगल सारथीमध्ये उघडा. तुमच्या जबाबदाऱ्या, वेळा आणि रिमाइंडर आपोआप अपडेट होत राहतील:\n$link\n\nॲप नाही? आधी इथून घ्या: $apk",
 )
 
-val Strings.tryAgain: String get() = pick("Try again", "फिर से कोशिश करें", "पुन्हा प्रयत्न करा")
-
 val Strings.joinTitle: String get() = pick("Join the live plan", "लाइव प्लान से जुड़ें", "लाइव प्लानशी जोडा")
 val Strings.joining: String get() = pick("Joining…", "जुड़ रहे हैं…", "जोडत आहोत…")
 val Strings.waitingForPlan: String get() = pick("Getting the plan…", "प्लान आ रहा है…", "प्लान येत आहे…")
