@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
+import com.utkarshkabra.mangalsarthi.data.Ids
 import com.utkarshkabra.mangalsarthi.data.ListImport
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Phones
@@ -52,8 +53,11 @@ import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
+import com.utkarshkabra.mangalsarthi.ui.components.TwiceCard
+import com.utkarshkabra.mangalsarthi.ui.components.TwiceDialog
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -73,6 +77,7 @@ fun ImportScreen(nav: NavController, occId: String, stayId: String) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var read by remember { mutableStateOf<ImportReader.Read?>(null) }
+    var fixingTwice by remember { mutableStateOf(false) }
 
     fun problem(r: ImportReader.Reason) = when (r) {
         ImportReader.Reason.OLD_EXCEL -> s.importOldExcel
@@ -110,6 +115,9 @@ fun ImportScreen(nav: NavController, occId: String, stayId: String) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // A list saved twice by mistake: clear the extra copies from here.
+            val twice = Stays.duplicateGroups(o)
+            if (twice.isNotEmpty()) TwiceCard(twice.sumOf { it.size - 1 }) { fixingTwice = true }
             Text(s.importListHelp, style = MaterialTheme.typography.bodyMedium)
             Button(
                 onClick = {
@@ -188,6 +196,7 @@ fun ImportScreen(nav: NavController, occId: String, stayId: String) {
             }
         }
     }
+    if (fixingTwice) TwiceDialog(o, onRemoved = { fixingTwice = false }, onCancel = { fixingTwice = false })
 }
 
 /** The Excel template in the app's language, sent with the share sheet (WhatsApp, Drive, save to phone). */
@@ -210,6 +219,8 @@ private fun shareTemplate(context: Context, s: Strings) {
 
 /** One row of the list while it is being checked. */
 private class Draft(val id: Int, row: ListImport.Row, include: Boolean, val existingId: String?) {
+    /** The id a new guest gets: fixed now, so a second tap on Save finds them and adds no one twice. */
+    val newId: String = Ids.new()
     var row by mutableStateOf(row)
     var include by mutableStateOf(include)
 }
@@ -255,6 +266,8 @@ private fun ImportPreview(nav: NavController, o: Occasion, read: ImportReader.Re
         }
     }
     var editing by remember { mutableStateOf<Draft?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var showSkipped by remember { mutableStateOf(false) }
     val skipped = remember(read) { mutableStateListOf<String>().apply { addAll(read.result.skipped) } }
 
@@ -272,14 +285,23 @@ private fun ImportPreview(nav: NavController, o: Occasion, read: ImportReader.Re
                 if (needsName) Surface(color = MaterialTheme.colorScheme.errorContainer) {
                     Text(s.namePlaceFirst, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
                 }
-                SaveBar(s.addImported(included.size), enabled = included.isNotEmpty() && !needsName, onSave = {
+                SaveBar(s.addImported(included.size), enabled = included.isNotEmpty() && !needsName && !saving, onSave = {
+                    // One save only: a long list takes a moment, and a second tap used to add everyone again
+                    // and close the screen behind this one too (the app went blank).
+                    if (saving) return@SaveBar
+                    saving = true
                     val items = included.map { d ->
                         val c = choices[d.row.place] ?: Choice(null, d.row.place)
-                        Stays.ImportItem(d.row, Stays.Target(c.stayId, c.name), d.existingId)
+                        Stays.ImportItem(d.row, Stays.Target(c.stayId, c.name), d.existingId, d.newId)
                     }
-                    val (g, r) = Stays.applyImport(o.id, items)
-                    Toast.makeText(context, s.importedDone(g, r), Toast.LENGTH_LONG).show()
-                    nav.popBackStack()
+                    scope.launch {
+                        // Let the "adding" message show before the work starts.
+                        withFrameNanos { }
+                        delay(60)
+                        val (g, r) = Stays.applyImport(o.id, items)
+                        Toast.makeText(context, s.importedDone(g, r), Toast.LENGTH_LONG).show()
+                        if (nav.currentBackStackEntry?.destination?.route?.startsWith("importList") == true) nav.popBackStack()
+                    }
                 })
             }
         },
@@ -361,6 +383,17 @@ private fun ImportPreview(nav: NavController, o: Occasion, read: ImportReader.Re
             editing = null
         }
     }
+    if (saving) AlertDialog(
+        onDismissRequest = {},
+        confirmButton = {},
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                Spacer(Modifier.width(16.dp))
+                Text(s.addingList, style = MaterialTheme.typography.bodyLarge)
+            }
+        },
+    )
 }
 
 @Composable

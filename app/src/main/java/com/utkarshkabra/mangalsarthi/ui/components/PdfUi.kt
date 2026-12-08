@@ -65,6 +65,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.data.Stays
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.Strings
 import com.utkarshkabra.mangalsarthi.i18n.pdfByDuty
@@ -77,6 +79,7 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfContacts
 import com.utkarshkabra.mangalsarthi.i18n.pdfContactsHelp
 import com.utkarshkabra.mangalsarthi.i18n.pdfDownload
 import com.utkarshkabra.mangalsarthi.i18n.pdfFailed
+import com.utkarshkabra.mangalsarthi.i18n.makeAsIs
 import com.utkarshkabra.mangalsarthi.i18n.pdfMaking
 import com.utkarshkabra.mangalsarthi.i18n.pdfNoViewer
 import com.utkarshkabra.mangalsarthi.i18n.pdfOnePerson
@@ -92,6 +95,7 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfShare
 import com.utkarshkabra.mangalsarthi.i18n.pdfSheetHelp
 import com.utkarshkabra.mangalsarthi.i18n.slipsHelp
 import com.utkarshkabra.mangalsarthi.i18n.slipsPdf
+import com.utkarshkabra.mangalsarthi.share.FreshPdf
 import com.utkarshkabra.mangalsarthi.share.PlanPdf
 import com.utkarshkabra.mangalsarthi.ui.theme.LocalSkin
 import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
@@ -144,16 +148,36 @@ fun rememberPdfMaker(o: Occasion): PdfMaker {
         )
     }
 
+    fun start(kind: PlanPdf.Kind, personId: String?) {
+        if (making) return
+        making = true
+        // The plan as saved right now: guests removed a moment ago are already gone from it.
+        val latest = Repo.get(plan.id) ?: plan
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { PlanPdf.make(context, latest, kind, s, skin, personId) }.getOrNull()?.let { FreshPdf.move(context, it) }
+            }
+            making = false
+            if (result == null) Toast.makeText(context, s.pdfFailed, Toast.LENGTH_LONG).show() else ready = result
+        }
+    }
+
+    // Before room slips: offer to clear guests that were added twice.
+    var askTwice by remember { mutableStateOf<Pair<PlanPdf.Kind, String?>?>(null) }
+    askTwice?.let { (kind, personId) ->
+        TwiceDialog(
+            plan,
+            onRemoved = { askTwice = null; start(kind, personId) },
+            onCancel = { askTwice = null },
+            skipLabel = s.makeAsIs,
+            onSkip = { askTwice = null; start(kind, personId) },
+        )
+    }
+
     return { kind, personId ->
         if (!making) {
-            making = true
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { PlanPdf.make(context, plan, kind, s, skin, personId) }.getOrNull()
-                }
-                making = false
-                if (result == null) Toast.makeText(context, s.pdfFailed, Toast.LENGTH_LONG).show() else ready = result
-            }
+            if (kind == PlanPdf.Kind.ROOM_SLIPS && Stays.duplicateGroups(plan).isNotEmpty()) askTwice = kind to personId
+            else start(kind, personId)
         }
     }
 }
