@@ -34,6 +34,11 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.MangalSarthi">
 
+        <!-- Get the on-device text reader (Hindi and English) when the app is installed, for reading guest lists from photos. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr,ocr_devanagari" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -112,7 +117,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

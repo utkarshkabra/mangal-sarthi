@@ -118,6 +118,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     // Checks live plans every ~15 minutes when the app is closed.
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // Guest list import, all on the phone: text out of PDFs (Apache PDFBox), and reading photos and
+    // scanned pages with Google's on-device text reader (Hindi and English; the model comes through Play services).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.1")
 }
 
 // Mukta (text) and Yatra One (occasion names), both SIL Open Font License, made for Devanagari.
