@@ -36,8 +36,29 @@ data class Occasion(
     @SerialName("r2") val remindSecondMin: Int = 60,
     /** The organiser ended the aayojan after its last day: everyone keeps it, read-only. */
     @SerialName("end") val ended: Boolean = false,
+    /** Places where guests stay (a hotel, a dharamshala, a relative's house), each with its rooms. */
+    @SerialName("sy") val stays: List<Stay> = emptyList(),
+    /** Guests who need a place to stay: in a room, or still waiting for one. */
+    @SerialName("gs") val guests: List<Guest> = emptyList(),
 ) {
     fun person(id: String): Person? = people.firstOrNull { it.id == id }
+
+    fun stay(id: String): Stay? = stays.firstOrNull { it.id == id }
+
+    /** The place and room for a room id. */
+    fun room(id: String): Pair<Stay, Room>? {
+        if (id.isBlank()) return null
+        for (s in stays) s.rooms.firstOrNull { it.id == id }?.let { return s to it }
+        return null
+    }
+
+    fun guestsIn(roomId: String): List<Guest> = guests.filter { it.roomId == roomId }
+
+    /** How many people are staying in a room. */
+    fun headcount(roomId: String): Int = guests.filter { it.roomId == roomId }.sumOf { it.count }
+
+    /** Guests not yet given a room (including those whose room was removed). */
+    fun waitingGuests(): List<Guest> = guests.filter { room(it.roomId) == null }
 
     fun personByPhone(phone: String): Person? =
         if (phone.isBlank()) null else people.firstOrNull { it.phone == phone }
@@ -132,6 +153,52 @@ data class Person(
     @SerialName("ne") val nameEn: String = "",
     @SerialName("m") val phone: String = "",
     @SerialName("r") val role: Int = Role.KARYAKARTA,
+    @SerialName("u") val updatedAt: Long = 0,
+)
+
+/** A place where guests stay. */
+@Serializable
+data class Stay(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    @SerialName("a") val address: String = "",
+    /** The person who looks after guests there. */
+    @SerialName("cn") val inchargeName: String = "",
+    @SerialName("cm") val inchargePhone: String = "",
+    @SerialName("no") val notes: String = "",
+    @SerialName("u") val updatedAt: Long = 0,
+    @SerialName("rm") val rooms: List<Room> = emptyList(),
+)
+
+/** One room (or hall) at a place. Only the name and how many people fit are needed; the rest is optional. */
+@Serializable
+data class Room(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    @SerialName("c") val capacity: Int = 2,
+    @SerialName("fl") val floor: String = "",
+    @SerialName("ft") val features: List<String> = emptyList(),
+    @SerialName("b") val beds: Int = 0,
+    @SerialName("md") val mattresses: Int = 0,
+    @SerialName("no") val notes: String = "",
+    @SerialName("u") val updatedAt: Long = 0,
+)
+
+/** A guest family (or one person) who needs a place to stay. [roomId] is blank until they are given a room. */
+@Serializable
+data class Guest(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    @SerialName("ne") val nameEn: String = "",
+    @SerialName("m") val phone: String = "",
+    /** How many people come with this name. */
+    @SerialName("c") val count: Int = 1,
+    @SerialName("fr") val from: String = "",
+    @SerialName("ar") val arrive: String = "",
+    @SerialName("lv") val leave: String = "",
+    @SerialName("r") val roomId: String = "",
+    /** Ticked by the in-charge when they have reached. */
+    @SerialName("ok") val arrived: Boolean = false,
     @SerialName("u") val updatedAt: Long = 0,
 )
 

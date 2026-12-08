@@ -189,6 +189,11 @@ object ChangeAlerts {
             }
             o.people.forEach { m["p" + it.id] = it.copy(updatedAt = 0) }
             o.vendors.forEach { m["v" + it.id] = it.copy(updatedAt = 0) }
+            o.stays.forEach { st ->
+                m["s" + st.id] = st.copy(rooms = emptyList(), updatedAt = 0)
+                st.rooms.forEach { r -> m["r" + r.id] = r.copy(updatedAt = 0) }
+            }
+            o.guests.forEach { m["g" + it.id] = it.copy(updatedAt = 0, arrived = false) }
             return m
         }
         val a = all(before)

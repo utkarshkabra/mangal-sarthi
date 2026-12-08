@@ -27,7 +27,7 @@ internal object LiveCodec {
     fun meta(o: Occasion): JsonObject {
         val obj = AppJson.encodeToJsonElement(
             Occasion.serializer(),
-            o.copy(events = emptyList(), people = emptyList(), vendors = emptyList(), deleted = emptyList()),
+            o.copy(events = emptyList(), people = emptyList(), vendors = emptyList(), deleted = emptyList(), stays = emptyList(), guests = emptyList()),
         ).jsonObject
         return JsonObject(obj - "i")
     }
@@ -44,6 +44,15 @@ internal object LiveCodec {
         }
         for (p in o.people) out["p_${p.id}"] = "p" to AppJson.encodeToJsonElement(Person.serializer(), p).jsonObject
         for (v in o.vendors) out["v_${v.id}"] = "v" to AppJson.encodeToJsonElement(Vendor.serializer(), v).jsonObject
+        // Places, rooms and guests. Older app versions skip these kinds, so they never touch them.
+        for (st in o.stays) {
+            out["s_${st.id}"] = "s" to AppJson.encodeToJsonElement(Stay.serializer(), st.copy(rooms = emptyList())).jsonObject
+            for (r in st.rooms) {
+                val obj = AppJson.encodeToJsonElement(Room.serializer(), r).jsonObject
+                out["r_${r.id}"] = "r" to JsonObject(obj + ("sv" to JsonPrimitive(st.id)))
+            }
+        }
+        for (g in o.guests) out["g_${g.id}"] = "g" to AppJson.encodeToJsonElement(Guest.serializer(), g).jsonObject
         return out
     }
 
@@ -80,6 +89,9 @@ internal object LiveCodec {
         val duties = ArrayList<Triple<String, String, JsonObject>>()
         val people = ArrayList<Pair<String, JsonObject>>()
         val vendors = ArrayList<Pair<String, JsonObject>>()
+        val stays = ArrayList<Pair<String, JsonObject>>()
+        val rooms = ArrayList<Triple<String, String, JsonObject>>()
+        val guests = ArrayList<Pair<String, JsonObject>>()
         for (doc in items) {
             val id = doc.id.substringAfter('_')
             val obj = JsonObject(open(key, doc.id, doc.fields) + ("i" to JsonPrimitive(id)))
@@ -91,6 +103,12 @@ internal object LiveCodec {
                 }
                 "p" -> people += id to obj
                 "v" -> vendors += id to obj
+                "s" -> stays += id to obj
+                "r" -> {
+                    val sv = (obj["sv"] as? JsonPrimitive)?.contentOrNull ?: continue
+                    rooms += Triple(id, sv, JsonObject(obj - "sv"))
+                }
+                "g" -> guests += id to obj
             }
         }
         // Keep the order this phone already shows; new items go at the end.
@@ -104,8 +122,16 @@ internal object LiveCodec {
             val ds = ordered(duties.filter { it.second == eid }.map { it.first to it.third }, localDuties).map { it.second }
             JsonObject(obj + ("k" to JsonArray(ds)))
         })
+        val localStays = local?.stays.orEmpty()
+        val stayArray = JsonArray(ordered(stays, localStays.map { it.id }).map { (sid, obj) ->
+            val localRooms = localStays.firstOrNull { it.id == sid }?.rooms.orEmpty().map { it.id }
+            val rs = ordered(rooms.filter { it.second == sid }.map { it.first to it.third }, localRooms).map { it.second }
+            JsonObject(obj + ("rm" to JsonArray(rs)))
+        })
         val whole = JsonObject(
             metaObj + mapOf(
+                "sy" to stayArray,
+                "gs" to JsonArray(ordered(guests, local?.guests.orEmpty().map { it.id }).map { it.second }),
                 "i" to JsonPrimitive(occId),
                 "e" to eventArray,
                 "p" to JsonArray(ordered(people, local?.people.orEmpty().map { it.id }).map { it.second }),

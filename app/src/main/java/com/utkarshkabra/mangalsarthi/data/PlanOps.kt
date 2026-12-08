@@ -21,6 +21,12 @@ object PlanOps {
             events = events,
             people = mergeById(local.people, incoming.people, deleted, { it.id }, { it.updatedAt }, null),
             vendors = mergeById(local.vendors, incoming.vendors, deleted, { it.id }, { it.updatedAt }, null),
+            // Places, rooms and guests: kept from both sides, so a plan from an older app never removes them.
+            stays = mergeById(local.stays, incoming.stays, deleted, { it.id }, { it.updatedAt }) { a, b ->
+                val winner = if (b.updatedAt >= a.updatedAt) b else a
+                winner.copy(rooms = mergeById(a.rooms, b.rooms, deleted, { it.id }, { it.updatedAt }, null))
+            },
+            guests = mergeById(local.guests, incoming.guests, deleted, { it.id }, { it.updatedAt }, null),
             deleted = deleted.toList(),
             version = maxOf(local.version, incoming.version),
             updatedAt = maxOf(local.updatedAt, incoming.updatedAt),

@@ -49,6 +49,8 @@ object Snapshots {
             earlier.events.forEach { e -> add(e.id); e.duties.forEach { add(it.id) } }
             earlier.people.forEach { add(it.id) }
             earlier.vendors.forEach { add(it.id) }
+            earlier.stays.forEach { st -> add(st.id); st.rooms.forEach { add(it.id) } }
+            earlier.guests.forEach { add(it.id) }
         }
         val now = System.currentTimeMillis()
         Repo.saveEdit(
@@ -60,6 +62,8 @@ object Snapshots {
                 events = earlier.events.map { e -> e.copy(updatedAt = now, duties = e.duties.map { it.copy(updatedAt = now) }) },
                 people = earlier.people.map { it.copy(updatedAt = now) },
                 vendors = earlier.vendors.map { it.copy(updatedAt = now) },
+                stays = earlier.stays.map { st -> st.copy(updatedAt = now, rooms = st.rooms.map { it.copy(updatedAt = now) }) },
+                guests = earlier.guests.map { it.copy(updatedAt = now) },
             ),
         )
     }
