@@ -45,6 +45,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.LiveJoinDialog
 import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.AddGuestScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.GuestsScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.ImportScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PlaceScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RoomScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
@@ -80,6 +81,8 @@ object Routes {
     fun addGuest(occ: String, room: String) = "addGuest/$occ/$room"
     /** [mode] is "all" (search everyone) or "wait" (no room yet). */
     fun guests(occ: String, mode: String) = "guests/$occ/$mode"
+    /** Add guests from a list; [stay] is the place it was opened from, or "-". */
+    fun importList(occ: String, stay: String) = "importList/$occ/$stay"
 }
 
 @Composable
@@ -204,6 +207,7 @@ private fun MainNav() {
         }
         composable("addGuest/{occ}/{room}") { AddGuestScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("room") ?: "-") }
         composable("guests/{occ}/{mode}") { GuestsScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("mode") ?: "all") }
+        composable("importList/{occ}/{stay}") { ImportScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("stay") ?: "-") }
     }
 }
 

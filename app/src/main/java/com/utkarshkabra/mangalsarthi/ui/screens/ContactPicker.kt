@@ -131,6 +131,8 @@ fun ContactPickerDialog(
     initialQuery: String = "",
     /** In single mode, this person's own current number is not shown as "already in the list". */
     ignorePhone: String = "",
+    /** Numbers to show as already added (default: the People list). */
+    already: Set<String>? = null,
     onDismiss: () -> Unit,
     onAdd: (List<PhoneContact>) -> Unit,
 ) {
@@ -139,7 +141,7 @@ fun ContactPickerDialog(
     val contacts by produceState<List<PhoneContact>?>(null) {
         value = withContext(Dispatchers.IO) { PhoneContacts.load(context) }
     }
-    val inPlan = remember(o.people) { o.people.map { it.phone }.filter { it.isNotBlank() && it != ignorePhone }.toSet() }
+    val inPlan = remember(o.people, already) { already ?: o.people.map { it.phone }.filter { it.isNotBlank() && it != ignorePhone }.toSet() }
     val chosen = remember { mutableStateListOf<String>() }
     var query by remember { mutableStateOf(initialQuery) }
 

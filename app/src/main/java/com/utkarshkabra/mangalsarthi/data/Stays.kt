@@ -93,6 +93,124 @@ object Stays {
     fun matches(g: Guest, query: String): Boolean =
         HindiNames.matches(Person(g.id, g.name, nameEn = g.nameEn, phone = g.phone), query)
 
+    /** Two guests change rooms with each other. */
+    fun swap(occId: String, a: String, b: String) = Repo.update(occId) { o ->
+        val ga = o.guests.firstOrNull { it.id == a } ?: return@update o
+        val gb = o.guests.firstOrNull { it.id == b } ?: return@update o
+        val t = now()
+        o.copy(guests = o.guests.map {
+            when (it.id) {
+                a -> it.copy(roomId = gb.roomId, updatedAt = t)
+                b -> it.copy(roomId = ga.roomId, updatedAt = t)
+                else -> it
+            }
+        })
+    }
+
+    /** Puts each guest in the room given for them (guest id to room id). */
+    fun assignMany(occId: String, rooms: Map<String, String>) = Repo.update(occId) { o ->
+        val t = now()
+        o.copy(guests = o.guests.map { g -> rooms[g.id]?.let { g.copy(roomId = it, updatedAt = t) } ?: g })
+    }
+
+    /**
+     * Rooms for guests without one, in the order given: each goes to the first room (in [stayIds], or any place)
+     * with enough space left for them. Guests who fit nowhere are left out.
+     */
+    fun autoFill(o: Occasion, guestIds: List<String>, stayIds: Set<String>?): Map<String, String> {
+        val free = LinkedHashMap<String, Int>()
+        for (st in o.stays) {
+            if (stayIds != null && st.id !in stayIds) continue
+            for (r in st.rooms) free[r.id] = r.capacity - o.headcount(r.id)
+        }
+        val out = LinkedHashMap<String, String>()
+        for (id in guestIds) {
+            val g = o.guests.firstOrNull { it.id == id } ?: continue
+            val room = free.entries.firstOrNull { it.value >= g.count }?.key ?: continue
+            out[id] = room
+            free[room] = free.getValue(room) - g.count
+        }
+        return out
+    }
+
+    /** Where an imported group of rows goes: an existing place, or a new one with this name. */
+    class Target(val stayId: String?, val newName: String)
+
+    /** One row to import. [existingId] updates that guest instead of adding a new one. */
+    class ImportItem(val row: ListImport.Row, val target: Target, val existingId: String?)
+
+    /**
+     * Adds a checked guest list in one change: new places and rooms are made as needed (a new room fits
+     * the people the list puts in it), guests go into their rooms, and rows without a room wait for one.
+     * Returns how many guests were added or updated and how many rooms were made.
+     */
+    fun applyImport(occId: String, items: List<ImportItem>): Pair<Int, Int> {
+        var guests = 0
+        var newRooms = 0
+        Repo.update(occId) { o ->
+            val t = now()
+            val stays = o.stays.toMutableList()
+            val newStays = HashMap<String, String>()   // new place name to its id
+            fun stayFor(target: Target): Int {
+                target.stayId?.let { id -> stays.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { return it } }
+                val key = target.newName.trim().lowercase()
+                newStays[key]?.let { id -> stays.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { return it } }
+                stays.indexOfFirst { it.name.trim().lowercase() == key }.takeIf { it >= 0 && key.isNotEmpty() }?.let { return it }
+                val id = Ids.new()
+                newStays[key] = id
+                stays += Stay(id, target.newName.trim(), updatedAt = t)
+                return stays.lastIndex
+            }
+            // How many people the list puts in each room, for the size of new rooms.
+            val wanted = HashMap<Pair<String, String>, Int>()
+            for (it in items) if (it.row.room.isNotBlank()) {
+                val k = (it.target.stayId ?: ("new:" + it.target.newName.trim().lowercase())) to ListImport.roomKey(it.row.room)
+                wanted[k] = (wanted[k] ?: 0) + it.row.count
+            }
+            val made = HashSet<String>()
+            var all = o.guests
+            for (item in items) {
+                val r = item.row
+                var roomId = ""
+                if (r.room.isNotBlank()) {
+                    val si = stayFor(item.target)
+                    val st = stays[si]
+                    val key = ListImport.roomKey(r.room)
+                    val found = st.rooms.firstOrNull { ListImport.roomKey(it.name) == key }
+                    roomId = if (found != null) found.id else {
+                        val k = (item.target.stayId ?: ("new:" + item.target.newName.trim().lowercase())) to key
+                        val room = Room(Ids.new(), r.room.trim(), capacity = (wanted[k] ?: r.count).coerceAtLeast(1), updatedAt = t)
+                        stays[si] = st.copy(rooms = st.rooms + room, updatedAt = t)
+                        made += room.id
+                        room.id
+                    }
+                }
+                val existing = item.existingId?.let { id -> all.firstOrNull { it.id == id } }
+                if (existing != null) {
+                    all = all.map {
+                        if (it.id != existing.id) it else it.copy(
+                            roomId = roomId.ifEmpty { it.roomId },
+                            phone = r.phone.ifEmpty { it.phone },
+                            count = r.count,
+                            from = r.from.ifEmpty { it.from },
+                            updatedAt = t,
+                        )
+                    }
+                } else {
+                    val p = HindiNames.newPerson(r.name, r.phone)
+                    all = all + Guest(
+                        Ids.new(), p.name, nameEn = p.nameEn, phone = r.phone, count = r.count, from = r.from,
+                        arrive = r.arrive, leave = r.leave, roomId = roomId, updatedAt = t,
+                    )
+                }
+                guests++
+            }
+            newRooms = made.size
+            o.copy(stays = stays, guests = all)
+        }
+        return guests to newRooms
+    }
+
     /** "101" reads as "कमरा 101"; a name like "हॉल 1" stays as it is. */
     fun isNumberLike(name: String): Boolean = name.trim().let { it.isNotEmpty() && it.length <= 6 && it.any(Char::isDigit) && it.none { c -> c == ' ' } }
 }
