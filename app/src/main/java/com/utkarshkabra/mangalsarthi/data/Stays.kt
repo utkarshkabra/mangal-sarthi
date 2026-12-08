@@ -136,8 +136,11 @@ object Stays {
     /** Where an imported group of rows goes: an existing place, or a new one with this name. */
     class Target(val stayId: String?, val newName: String)
 
-    /** One row to import. [existingId] updates that guest instead of adding a new one. */
-    class ImportItem(val row: ListImport.Row, val target: Target, val existingId: String?)
+    /**
+     * One row to import. [existingId] updates that guest instead of adding a new one.
+     * [newId] is fixed when the list is checked, so saving the same list twice never adds anyone twice.
+     */
+    class ImportItem(val row: ListImport.Row, val target: Target, val existingId: String?, val newId: String = Ids.new())
 
     /**
      * Adds a checked guest list in one change: new places and rooms are made as needed (a new room fits
@@ -185,7 +188,7 @@ object Stays {
                         room.id
                     }
                 }
-                val existing = item.existingId?.let { id -> all.firstOrNull { it.id == id } }
+                val existing = (item.existingId ?: item.newId).let { id -> all.firstOrNull { it.id == id } }
                 if (existing != null) {
                     all = all.map {
                         if (it.id != existing.id) it else it.copy(
@@ -199,7 +202,7 @@ object Stays {
                 } else {
                     val p = HindiNames.newPerson(r.name, r.phone)
                     all = all + Guest(
-                        Ids.new(), p.name, nameEn = p.nameEn, phone = r.phone, count = r.count, from = r.from,
+                        item.newId, p.name, nameEn = p.nameEn, phone = r.phone, count = r.count, from = r.from,
                         arrive = r.arrive, leave = r.leave, roomId = roomId, updatedAt = t,
                     )
                 }
@@ -209,6 +212,20 @@ object Stays {
             o.copy(stays = stays, guests = all)
         }
         return guests to newRooms
+    }
+
+    // ---------- The same guest entered more than once ----------
+
+    private fun sameKey(g: Guest) = Triple(g.name.lowercase().filterNot { it.isWhitespace() || it in ".,-'" }, Phones.normalize(g.phone), g.roomId)
+
+    /** Guests that look entered twice: same name, same mobile, same room. Each group is in list order, first one first. */
+    fun duplicateGroups(o: Occasion): List<List<Guest>> =
+        o.guests.groupBy(::sameKey).values.filter { it.size > 1 }
+
+    /** Removes these guests (used to clear entries added twice). */
+    fun deleteGuests(occId: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        Repo.update(occId) { o -> o.copy(guests = o.guests.filter { it.id !in ids }, deleted = o.deleted + ids) }
     }
 
     /** "101" reads as "कमरा 101"; a name like "हॉल 1" stays as it is. */
