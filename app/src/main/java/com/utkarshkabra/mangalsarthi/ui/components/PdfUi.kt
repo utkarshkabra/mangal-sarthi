@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -89,6 +90,8 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfSave
 import com.utkarshkabra.mangalsarthi.i18n.pdfSaved
 import com.utkarshkabra.mangalsarthi.i18n.pdfShare
 import com.utkarshkabra.mangalsarthi.i18n.pdfSheetHelp
+import com.utkarshkabra.mangalsarthi.i18n.slipsHelp
+import com.utkarshkabra.mangalsarthi.i18n.slipsPdf
 import com.utkarshkabra.mangalsarthi.share.PlanPdf
 import com.utkarshkabra.mangalsarthi.ui.theme.LocalSkin
 import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
@@ -246,6 +249,9 @@ fun PdfSheet(o: Occasion, make: PdfMaker, onDismiss: () -> Unit) {
                     PdfChoice(Icons.Default.Person, s.pdfOnePerson, s.pdfOnePersonHelp, Color(0xFF1565C0)) { choosingPerson = true }
                 }
                 PdfChoice(Icons.Default.Contacts, s.pdfContacts, s.pdfContactsHelp, Color(0xFF00796B)) { pick(PlanPdf.Kind.CONTACTS, null) }
+                if (o.stays.any { it.rooms.isNotEmpty() }) {
+                    PdfChoice(Icons.Default.MeetingRoom, s.slipsPdf, s.slipsHelp, Color(0xFF8D4E2A)) { pick(PlanPdf.Kind.ROOM_SLIPS, null) }
+                }
             } else {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { choosingPerson = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }

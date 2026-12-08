@@ -43,6 +43,10 @@ import com.utkarshkabra.mangalsarthi.share.PlanLink
 import com.utkarshkabra.mangalsarthi.share.Updates
 import com.utkarshkabra.mangalsarthi.ui.components.LiveJoinDialog
 import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.AddGuestScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.GuestsScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.PlaceScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.RoomScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CreateFromTemplateScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.DutyScreen
@@ -70,6 +74,12 @@ object Routes {
     fun addEvent(occ: String) = "addEvent/$occ"
     fun duty(occ: String, ev: String, duty: String) = "duty/$occ/$ev/$duty"
     fun paste(occ: String) = "paste/$occ"
+    fun stay(occ: String, stay: String) = "stay/$occ/$stay"
+    fun room(occ: String, stay: String, room: String) = "room/$occ/$stay/$room"
+    /** [room] is "-" for guests who get a room later. */
+    fun addGuest(occ: String, room: String) = "addGuest/$occ/$room"
+    /** [mode] is "all" (search everyone) or "wait" (no room yet). */
+    fun guests(occ: String, mode: String) = "guests/$occ/$mode"
 }
 
 @Composable
@@ -188,6 +198,12 @@ private fun MainNav() {
             )
         }
         composable("paste/{occ}") { PasteListScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("stay/{occ}/{stay}") { PlaceScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("stay") ?: "") }
+        composable("room/{occ}/{stay}/{room}") {
+            RoomScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("stay") ?: "", it.arguments?.getString("room") ?: "")
+        }
+        composable("addGuest/{occ}/{room}") { AddGuestScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("room") ?: "-") }
+        composable("guests/{occ}/{mode}") { GuestsScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("mode") ?: "all") }
     }
 }
 

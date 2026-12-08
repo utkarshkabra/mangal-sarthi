@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -71,6 +72,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -128,6 +132,9 @@ import com.utkarshkabra.mangalsarthi.i18n.tabEvents
 import com.utkarshkabra.mangalsarthi.i18n.tabToday
 import com.utkarshkabra.mangalsarthi.i18n.throughoutShort
 import com.utkarshkabra.mangalsarthi.i18n.whatsApp
+import com.utkarshkabra.mangalsarthi.i18n.tabArrange
+import com.utkarshkabra.mangalsarthi.i18n.partStay
+import com.utkarshkabra.mangalsarthi.i18n.partVendors
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
@@ -192,7 +199,7 @@ fun OccasionScreen(nav: NavController, occId: String) {
         Triple(s.tabEvents, Icons.Default.CalendarMonth, TAB_EVENTS),
         Triple(s.tabDuties, Icons.Default.TaskAlt, TAB_DUTIES),
         Triple(s.tabPeople, Icons.Default.Group, TAB_PEOPLE),
-        Triple(s.tabVendors, Icons.Default.Storefront, TAB_VENDORS),
+        Triple(s.tabArrange, Icons.Default.Hotel, TAB_VENDORS),
     )
 
     Scaffold(
@@ -263,7 +270,7 @@ fun OccasionScreen(nav: NavController, occId: String) {
                 TAB_EVENTS -> EventsTab(nav, o, me, canEdit)
                 TAB_DUTIES -> DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it }, onPdf = { pdfSheet = true })
                 TAB_PEOPLE -> PeopleTab(nav, o, canEdit, peopleFilter, setFilter = { peopleFilter = it }, makePdf = makePdf, openPdf = { pdfSheet = true })
-                else -> VendorsTab(o, canEdit)
+                else -> ArrangeTab(nav, o, canEdit, makePdf)
             }
         }
     }
@@ -579,6 +586,26 @@ private fun DutiesTab(
 private class DutyRow(val e: Event, val d: Duty, val start: LocalDate?, val time: LocalTime?, val repeats: Boolean)
 
 // ---------------- Vendors ----------------
+
+/** व्यवस्था: where guests stay, and the vendors. */
+@Composable
+private fun ArrangeTab(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: com.utkarshkabra.mangalsarthi.ui.components.PdfMaker) {
+    val s = S
+    // Plans that already have vendors but no stays open on vendors, as before.
+    var part by rememberSaveable { mutableIntStateOf(if (o.stays.isEmpty() && o.guests.isEmpty() && o.vendors.isNotEmpty()) 1 else 0) }
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            listOf(s.partStay, s.partVendors).forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = part == i,
+                    onClick = { part = i },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label, fontWeight = if (part == i) FontWeight.Bold else FontWeight.Medium) }
+            }
+        }
+        if (part == 0) StayOverview(nav, o, canEdit, makePdf) else VendorsTab(o, canEdit)
+    }
+}
 
 @Composable
 private fun VendorsTab(o: Occasion, canEdit: Boolean) {

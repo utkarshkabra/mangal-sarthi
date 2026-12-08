@@ -2,6 +2,7 @@ package com.utkarshkabra.mangalsarthi.share
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
@@ -52,6 +53,12 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfProgram
 import com.utkarshkabra.mangalsarthi.i18n.pdfSummary
 import com.utkarshkabra.mangalsarthi.i18n.pdfVendors
 import com.utkarshkabra.mangalsarthi.i18n.pdfWithoutDuty
+import com.utkarshkabra.mangalsarthi.i18n.colNo
+import com.utkarshkabra.mangalsarthi.i18n.inchargeShort
+import com.utkarshkabra.mangalsarthi.i18n.roomLabel
+import com.utkarshkabra.mangalsarthi.i18n.slipsCut
+import com.utkarshkabra.mangalsarthi.i18n.slipsPdf
+import com.utkarshkabra.mangalsarthi.data.Stays
 import com.utkarshkabra.mangalsarthi.ui.theme.Skin
 import java.io.File
 import java.time.LocalDate
@@ -62,7 +69,8 @@ import java.time.LocalTime
  * each person's duties, and the contact list. Each one is made fresh from the plan as it is now.
  */
 object PlanPdf {
-    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS }
+    /** ROOM_SLIPS takes a scope in place of a person: null for every room, "s:<place id>" or "r:<room id>". */
+    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS }
 
     class Result(val file: File, val uri: Uri, val pages: Int, val title: String)
 
@@ -71,6 +79,9 @@ object PlanPdf {
         Kind.BY_DUTY -> s.pdfByDuty
         Kind.BY_PERSON -> personId?.let { o.person(it) }?.let { s.pdfDutiesOf(it.name) } ?: s.pdfByPerson
         Kind.CONTACTS -> s.pdfContacts
+        Kind.ROOM_SLIPS -> personId?.takeIf { it.startsWith("s:") }?.let { o.stay(it.drop(2)) }?.let { s.slipsPdf + " · " + it.name }
+            ?: personId?.takeIf { it.startsWith("r:") }?.let { o.room(it.drop(2)) }?.let { (_, r) -> s.slipsPdf + " · " + s.roomLabel(r.name, Stays.isNumberLike(r.name)) }
+            ?: s.slipsPdf
     }
 
     fun make(context: Context, o: Occasion, kind: Kind, s: Strings, skin: Skin, personId: String? = null): Result {
@@ -93,12 +104,14 @@ object PlanPdf {
     }
 
     private fun draw(w: Writer, o: Occasion, kind: Kind, s: Strings, personId: String?) {
+        if (kind == Kind.ROOM_SLIPS) { slips(w, o, s, personId); return }
         w.newPage()
         when (kind) {
             Kind.PROGRAM -> program(w, o, s)
             Kind.BY_DUTY -> byDuty(w, o, s)
             Kind.BY_PERSON -> byPerson(w, o, s, personId)
             Kind.CONTACTS -> contacts(w, o, s)
+            Kind.ROOM_SLIPS -> {}
         }
     }
 
@@ -215,6 +228,35 @@ object PlanPdf {
         }
     }
 
+    /** Slips to cut out and stick on each room's door: the room, who stays there and their numbers. */
+    private fun slips(w: Writer, o: Occasion, s: Strings, scope: String?) {
+        val rooms = o.stays.flatMap { st -> st.rooms.map { st to it } }.filter { (st, r) ->
+            when {
+                scope == null -> true
+                scope.startsWith("s:") -> st.id == scope.drop(2)
+                scope.startsWith("r:") -> r.id == scope.drop(2)
+                else -> true
+            }
+        }
+        val list = ArrayList<Slip>()
+        for ((st, r) in rooms) {
+            val rows = o.guestsIn(r.id).map { it.name to Phones.pretty(it.phone) }
+            val label = s.roomLabel(r.name, Stays.isNumberLike(r.name))
+            val incharge = if (st.inchargeName.isBlank() && st.inchargePhone.isBlank()) ""
+            else (s.inchargeShort + ": " + st.inchargeName + "  " + Phones.pretty(st.inchargePhone)).trim()
+            // A big room (a hall) may need more than one slip; numbering carries on.
+            val pieces = if (rows.isEmpty()) listOf(emptyList<Pair<String, String>>()) else rows.chunked(SLIP_ROWS)
+            pieces.forEachIndexed { i, piece ->
+                list += Slip(st.name, if (pieces.size > 1) "$label (${i + 1})" else label, piece, i * SLIP_ROWS, incharge)
+            }
+        }
+        w.slips(list)
+    }
+
+    private class Slip(val place: String, val room: String, val rows: List<Pair<String, String>>, val firstNo: Int, val incharge: String)
+
+    private const val SLIP_ROWS = 8
+
     // ---------- Helpers ----------
 
     private fun eventGroups(o: Occasion): Triple<List<Event>, Map<LocalDate, List<Event>>, List<Event>> {
@@ -322,13 +364,101 @@ object PlanPdf {
             if (radius > 0f) c.drawRoundRect(RectF(l, t, r, b), radius, radius, fill) else c.drawRect(l, t, r, b, fill)
         }
 
+        /** Room slips fill the whole sheet: no header, and a short footer. */
+        private var slipMode = false
+
         fun newPage() {
             page?.let { footer(); doc.finishPage(it) }
             pageNo++
             val p = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
             page = p
             c = p.canvas
-            if (pageNo == 1) bigHeader() else smallHeader()
+            if (slipMode) y = 0f else if (pageNo == 1) bigHeader() else smallHeader()
+        }
+
+        /** Six slips to a page (two across, three down), with dashed lines to cut along. */
+        fun slips(list: List<Slip>) {
+            slipMode = true
+            val edge = 16f
+            val foot = 18f
+            val sw = (W - 2 * edge) / 2f
+            val sh = (H - 2 * edge - foot) / 3f
+            val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 0.8f; color = muted
+                pathEffect = DashPathEffect(floatArrayOf(5f, 4f), 0f)
+            }
+            val dates = Fmt.occasionRange(o, s)
+            val pages = list.chunked(6).ifEmpty { listOf(emptyList()) }
+            for (group in pages) {
+                newPage()
+                // Cut lines: around the six slips and between them.
+                c.drawRect(edge, edge, W - edge, edge + 3 * sh, dash)
+                c.drawLine(W / 2f, edge, W / 2f, edge + 3 * sh, dash)
+                for (k in 1..2) c.drawLine(edge, edge + k * sh, W - edge, edge + k * sh, dash)
+                group.forEachIndexed { i, slip ->
+                    slip(slip, edge + (i % 2) * sw, edge + (i / 2) * sh, sw, sh, dates)
+                }
+            }
+        }
+
+        private fun slip(sl: Slip, x0: Float, y0: Float, sw: Float, sh: Float, dates: String) {
+            val pad = 12f
+            val l = x0 + pad
+            val r = x0 + sw - pad
+            val wd = r - l
+            var yy = y0 + pad
+            // Coloured band: the occasion and its dates.
+            val band = 30f
+            fill.style = Paint.Style.FILL
+            fill.shader = LinearGradient(l, yy, r, yy + band, primary, deep, Shader.TileMode.CLAMP)
+            c.drawRoundRect(RectF(l, yy, r, yy + band), 6f, 6f, fill)
+            fill.shader = null
+            val dl = if (dates.isNotBlank()) layout(dates, paint(semibold, 8.5f, white), 90f, Layout.Alignment.ALIGN_OPPOSITE, 1) else null
+            val nl = layout(o.name, paint(display, 12.5f, white), wd - 16f - (dl?.let { 96f } ?: 0f), maxLines = 1)
+            put(nl, l + 8f, yy + (band - nl.height) / 2f)
+            dl?.let { put(it, r - 8f - 90f, yy + (band - it.height) / 2f) }
+            yy += band + 6f
+            // The place, then the room in big letters.
+            val pl = layout(sl.place, paint(semibold, 11f, muted), wd, Layout.Alignment.ALIGN_CENTER, 1)
+            put(pl, l, yy); yy += pl.height + 1f
+            val rl = layout(sl.room, paint(bold, 30f, deep), wd, Layout.Alignment.ALIGN_CENTER, 1)
+            put(rl, l, yy); yy += rl.height + 6f
+            // Table: serial number, name, mobile.
+            val inchargeH = if (sl.incharge.isNotBlank()) 20f else 0f
+            val cw = listOf(wd * 0.13f, wd * 0.52f, wd * 0.35f)
+            val headH = 18f
+            rect(l, yy, r, yy + headH, primary, 3f)
+            val hp = paint(semibold, 9f, white)
+            var cx = l
+            listOf(s.colNo, s.pdfColName, s.pdfColMobile).forEachIndexed { i, h ->
+                val hl = layout(h, hp, cw[i] - 8f, maxLines = 1)
+                put(hl, cx + 4f, yy + (headH - hl.height) / 2f); cx += cw[i]
+            }
+            yy += headH
+            val bottom = y0 + sh - pad - inchargeH
+            // Empty rooms get blank lines to write names by hand.
+            val shown: List<Pair<String, String>?> = if (sl.rows.isEmpty()) List(5) { null } else sl.rows
+            val rowH = ((bottom - yy) / maxOf(shown.size, 5)).coerceAtMost(22f)
+            val np = paint(semibold, if (rowH < 17f) 9.5f else 10.5f, ink)
+            val mp = paint(regular, if (rowH < 17f) 9f else 10f, ink)
+            shown.forEachIndexed { i, row ->
+                if (i % 2 == 1) rect(l, yy, r, yy + rowH, tint)
+                cx = l
+                val cells = listOf((sl.firstNo + i + 1).toString(), row?.first ?: "", row?.second ?: "")
+                cells.forEachIndexed { k, text ->
+                    if (text.isNotBlank()) {
+                        val tl = layout(text, if (k == 1) np else mp, cw[k] - 8f, maxLines = 1)
+                        put(tl, cx + 4f, yy + (rowH - tl.height) / 2f)
+                    }
+                    cx += cw[k]
+                }
+                rect(l, yy + rowH - 0.6f, r, yy + rowH, rule)
+                yy += rowH
+            }
+            if (sl.incharge.isNotBlank()) {
+                val il = layout(sl.incharge, paint(semibold, 9.5f, primary), wd, Layout.Alignment.ALIGN_CENTER, 1)
+                put(il, l, y0 + sh - pad - il.height)
+            }
         }
 
         /** Starts a new page when [h] points would not fit. Returns true if it did. */
@@ -371,6 +501,12 @@ object PlanPdf {
         }
 
         private fun footer() {
+            if (slipMode) {
+                val p = paint(regular, 8f, muted)
+                put(layout(s.slipsCut + "  ·  " + o.name, p, CW * 0.7f, maxLines = 1), 16f, H - 26f)
+                put(layout(s.pdfPage(pageNo, totalPages), p, CW * 0.3f, Layout.Alignment.ALIGN_OPPOSITE, 1), W - 16f - CW * 0.3f, H - 26f)
+                return
+            }
             rect(M, H - 30f, W - M, H - 29.5f, rule)
             val p = paint(regular, 8.5f, muted)
             put(layout(s.appName + "  ·  " + made, p, CW * 0.7f, maxLines = 1), M, H - 25f)
