@@ -108,6 +108,10 @@ import com.utkarshkabra.mangalsarthi.data.Vendor
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.allEvents
+import com.utkarshkabra.mangalsarthi.i18n.byStage
+import com.utkarshkabra.mangalsarthi.i18n.partJourney
+import com.utkarshkabra.mangalsarthi.i18n.statusCheck
+import com.utkarshkabra.mangalsarthi.i18n.statusTodo
 import com.utkarshkabra.mangalsarthi.i18n.chooseEventForDuty
 import com.utkarshkabra.mangalsarthi.i18n.endedNote
 import com.utkarshkabra.mangalsarthi.i18n.filterAll
@@ -374,6 +378,8 @@ private const val TAB_VENDORS = 4
 private const val DF_ALL = 0
 private const val DF_MINE = 1
 private const val DF_NO_ONE = 2
+private const val DF_TODO = 3
+private const val DF_CHECK = 4
 
 /** Pick a day and morning / whole day, then send one WhatsApp message with every duty in time order. */
 @Composable
@@ -510,17 +516,22 @@ private fun DutiesTab(
 ) {
     val s = S
     var eventMenu by remember { mutableStateOf(false) }
+    var byStage by rememberSaveable { mutableStateOf(o.events.any { it.journey != null }) }
     val events = sortedEvents(o)
     val filterEvent = eventFilter?.let { id -> o.events.firstOrNull { it.id == id } }
     val all = o.allDuties().filter { (e, _) -> filterEvent == null || e.id == filterEvent.id }
     val mineCount = if (me == null) 0 else all.count { me.id in it.second.personIds }
     val noOneCount = all.count { it.second.personIds.isEmpty() }
+    val todoCount = all.count { it.second.status != Duty.DONE }
+    val checkCount = all.count { it.second.status == Duty.CHECK }
 
     val rows = all
         .filter { (_, d) ->
             when (filter) {
                 DF_MINE -> me != null && me.id in d.personIds
                 DF_NO_ONE -> d.personIds.isEmpty()
+                DF_TODO -> d.status != Duty.DONE
+                DF_CHECK -> d.status == Duty.CHECK
                 else -> true
             }
         }
@@ -544,6 +555,16 @@ private fun DutiesTab(
                 if (me != null) CountChip(s.filterMine, mineCount, filter == DF_MINE) { setFilter(if (filter == DF_MINE) DF_ALL else DF_MINE) }
                 if (canEdit) CountChip(s.filterNoOne, noOneCount, filter == DF_NO_ONE) { setFilter(if (filter == DF_NO_ONE) DF_ALL else DF_NO_ONE) }
                 CountChip(s.filterAll, all.size, filter == DF_ALL) { setFilter(DF_ALL) }
+                if (all.any { it.second.status.isNotBlank() }) {
+                    CountChip(s.statusTodo, todoCount, filter == DF_TODO) { setFilter(if (filter == DF_TODO) DF_ALL else DF_TODO) }
+                    if (checkCount > 0) CountChip(s.statusCheck, checkCount, filter == DF_CHECK) { setFilter(if (filter == DF_CHECK) DF_ALL else DF_CHECK) }
+                }
+                FilterChip(
+                    selected = byStage,
+                    onClick = { byStage = !byStage },
+                    label = { Text(s.byStage) },
+                    shape = RoundedCornerShape(12.dp),
+                )
                 Box {
                     FilterChip(
                         selected = filterEvent != null,
@@ -576,9 +597,18 @@ private fun DutiesTab(
                 DutyCard(o, r.e, r.d, me, onClick = { nav.navigate(Routes.duty(o.id, r.e.id, r.d.id)) }, showEvent = filterEvent == null)
             }
         }
-        section("all", s.throughoutOccasion, throughout)
-        byDay.forEach { (day, list) -> section(day.toString(), Fmt.date(day, s), list.sortedWith(order)) }
-        section("none", s.noDate, undated)
+        if (byStage) {
+            // One section per event, in the order the yatra runs; tasks keep their order within it.
+            events.forEach { e ->
+                val list = rows.filter { it.e.id == e.id }.sortedWith(compareBy<DutyRow>({ it.start ?: LocalDate.MIN }).then(order))
+                val done = list.count { it.d.status == Duty.DONE }
+                section("ev-${e.id}", e.name + if (done > 0) " · $done/${list.size}" else "", list)
+            }
+        } else {
+            section("all", s.throughoutOccasion, throughout)
+            byDay.forEach { (day, list) -> section(day.toString(), Fmt.date(day, s), list.sortedWith(order)) }
+            section("none", s.noDate, undated)
+        }
         item(key = "note") { Box(Modifier.padding(top = 12.dp)) { PlanNote(o, canEdit) } }
     }
 }
@@ -587,23 +617,36 @@ private class DutyRow(val e: Event, val d: Duty, val start: LocalDate?, val time
 
 // ---------------- Vendors ----------------
 
-/** व्यवस्था: where guests stay, and the vendors. */
+/** व्यवस्था: where guests stay, trains and buses, and the vendors. */
 @Composable
 private fun ArrangeTab(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: com.utkarshkabra.mangalsarthi.ui.components.PdfMaker) {
     val s = S
-    // Plans that already have vendors but no stays open on vendors, as before.
-    var part by rememberSaveable { mutableIntStateOf(if (o.stays.isEmpty() && o.guests.isEmpty() && o.vendors.isNotEmpty()) 1 else 0) }
+    // 0 ठहरना, 1 सफ़र, 2 वेंडर. Opens on the part that has something in it.
+    var part by rememberSaveable {
+        mutableIntStateOf(
+            when {
+                o.stays.isNotEmpty() || o.guests.isNotEmpty() -> 0
+                o.events.any { it.journey != null } -> 1
+                o.vendors.isNotEmpty() -> 2
+                else -> 0
+            },
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            listOf(s.partStay, s.partVendors).forEachIndexed { i, label ->
+            listOf(s.partStay, s.partJourney, s.partVendors).forEachIndexed { i, label ->
                 SegmentedButton(
                     selected = part == i,
                     onClick = { part = i },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                ) { Text(label, fontWeight = if (part == i) FontWeight.Bold else FontWeight.Medium) }
+                    shape = SegmentedButtonDefaults.itemShape(i, 3),
+                ) { Text(label, fontWeight = if (part == i) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
             }
         }
-        if (part == 0) StayOverview(nav, o, canEdit, makePdf) else VendorsTab(o, canEdit)
+        when (part) {
+            0 -> StayOverview(nav, o, canEdit, makePdf)
+            1 -> JourneyPart(nav, o, canEdit)
+            else -> VendorsTab(o, canEdit)
+        }
     }
 }
 
