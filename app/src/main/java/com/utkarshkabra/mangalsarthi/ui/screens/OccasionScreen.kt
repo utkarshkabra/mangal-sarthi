@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -139,6 +140,10 @@ import com.utkarshkabra.mangalsarthi.i18n.whatsApp
 import com.utkarshkabra.mangalsarthi.i18n.tabArrange
 import com.utkarshkabra.mangalsarthi.i18n.partStay
 import com.utkarshkabra.mangalsarthi.i18n.partVendors
+import com.utkarshkabra.mangalsarthi.i18n.addYatri
+import com.utkarshkabra.mangalsarthi.i18n.yatraContacts
+import com.utkarshkabra.mangalsarthi.i18n.yatraTeam
+import com.utkarshkabra.mangalsarthi.i18n.yatris
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
@@ -194,26 +199,37 @@ fun OccasionScreen(nav: NavController, occId: String) {
     var pickEvent by remember { mutableStateOf(false) }
     var pdfSheet by remember { mutableStateOf(false) }
     val makePdf = rememberPdfMaker(o)
+    // A yatra has its own tabs; its काम tab also holds the team and the contacts.
+    val yatra = isYatra(o)
+    var workPart by rememberSaveable { mutableIntStateOf(0) }
 
     DarkStatusIcons(dark = tab != TAB_TODAY)
 
     val actions: @Composable () -> Unit = { OccasionActions(nav, o, canEdit, onPdf = { pdfSheet = true }) { dayPlan = true } }
-    val tabs = listOf(
+    val tabs = if (yatra) listOf(
+        Triple(s.tabToday, Icons.Default.Home, TAB_TODAY),
+        Triple(s.partJourney, Icons.Default.Train, TAB_ROUTE),
+        Triple(s.partStay, Icons.Default.Hotel, TAB_STAY),
+        Triple(s.yatris, Icons.Default.Group, TAB_YATRIS),
+        Triple(s.tabDuties, Icons.Default.TaskAlt, TAB_DUTIES),
+    ) else listOf(
         Triple(s.tabToday, Icons.Default.Home, TAB_TODAY),
         Triple(s.tabEvents, Icons.Default.CalendarMonth, TAB_EVENTS),
         Triple(s.tabDuties, Icons.Default.TaskAlt, TAB_DUTIES),
         Triple(s.tabPeople, Icons.Default.Group, TAB_PEOPLE),
         Triple(s.tabArrange, Icons.Default.Hotel, TAB_VENDORS),
     )
+    // A tab that this kind of plan does not have (say, after a plan became a yatra) falls back to आज.
+    if (tabs.none { it.third == tab }) tab = TAB_TODAY
 
     Scaffold(
         topBar = {
-            if (tab != TAB_TODAY) TabTopBar(tabs.first { it.third == tab }.first, o.name, onBack = { nav.popBackStack() }, actions = actions)
+            if (tab != TAB_TODAY) TabTopBar(tabs.firstOrNull { it.third == tab }?.first ?: o.name, o.name, onBack = { nav.popBackStack() }, actions = actions)
         },
         bottomBar = {
             Column {
                 // "Your duty changed" until you tap seen (live plans).
-                MyChangesBanner(o, profile.phone) { dutyFilter = DF_MINE; eventFilter = null; tab = TAB_DUTIES }
+                MyChangesBanner(o, profile.phone) { dutyFilter = DF_MINE; eventFilter = null; workPart = 0; tab = TAB_DUTIES }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // Big buttons at the bottom are easy to reach with one hand.
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
@@ -248,7 +264,14 @@ fun OccasionScreen(nav: NavController, occId: String) {
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
             )
-            if (canEdit && tab == TAB_DUTIES && o.events.isNotEmpty()) ExtendedFloatingActionButton(
+            if (canEdit && tab == TAB_YATRIS) ExtendedFloatingActionButton(
+                onClick = { nav.navigate(Routes.addGuest(o.id, "-")) },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(s.addYatri) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+            )
+            if (canEdit && tab == TAB_DUTIES && (!yatra || workPart == 0) && o.events.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = {
                     val only = eventFilter?.let { id -> o.events.firstOrNull { it.id == id } } ?: o.events.singleOrNull()
                     if (only != null) nav.navigate(Routes.duty(o.id, only.id, "new")) else pickEvent = true
@@ -268,12 +291,24 @@ fun OccasionScreen(nav: NavController, occId: String) {
                     nav, o, me, canEdit,
                     onBack = { nav.popBackStack() },
                     actions = actions,
-                    showNoOne = { dutyFilter = DF_NO_ONE; eventFilter = null; tab = TAB_DUTIES },
-                    showNoNumber = { peopleFilter = PF_NO_NUMBER; tab = TAB_PEOPLE },
+                    showNoOne = { dutyFilter = DF_NO_ONE; eventFilter = null; workPart = 0; tab = TAB_DUTIES },
+                    showNoNumber = {
+                        peopleFilter = PF_NO_NUMBER
+                        if (yatra) { workPart = 1; tab = TAB_DUTIES } else tab = TAB_PEOPLE
+                    },
+                    showYatris = { tab = TAB_YATRIS },
                 )
                 TAB_EVENTS -> EventsTab(nav, o, me, canEdit)
-                TAB_DUTIES -> DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it }, onPdf = { pdfSheet = true })
+                TAB_DUTIES -> if (yatra) YatraWorkTab(
+                    workPart, { workPart = it },
+                    work = { DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it }, onPdf = { pdfSheet = true }) },
+                    team = { PeopleTab(nav, o, canEdit, peopleFilter, setFilter = { peopleFilter = it }, makePdf = makePdf, openPdf = { pdfSheet = true }) },
+                    contacts = { VendorsTab(o, canEdit) },
+                ) else DutiesTab(nav, o, me, canEdit, dutyFilter, { dutyFilter = it }, eventFilter, { eventFilter = it }, onPdf = { pdfSheet = true })
                 TAB_PEOPLE -> PeopleTab(nav, o, canEdit, peopleFilter, setFilter = { peopleFilter = it }, makePdf = makePdf, openPdf = { pdfSheet = true })
+                TAB_ROUTE -> JourneyPart(nav, o, canEdit)
+                TAB_STAY -> StayOverview(nav, o, canEdit, makePdf)
+                TAB_YATRIS -> YatrisTab(nav, o, canEdit)
                 else -> ArrangeTab(nav, o, canEdit, makePdf)
             }
         }
@@ -374,6 +409,10 @@ private const val TAB_EVENTS = 1
 private const val TAB_DUTIES = 2
 private const val TAB_PEOPLE = 3
 private const val TAB_VENDORS = 4
+// A yatra's own tabs (with आज and काम shared with every plan).
+private const val TAB_ROUTE = 5
+private const val TAB_STAY = 6
+private const val TAB_YATRIS = 7
 
 private const val DF_ALL = 0
 private const val DF_MINE = 1
@@ -646,6 +685,33 @@ private fun ArrangeTab(nav: NavController, o: Occasion, canEdit: Boolean, makePd
             0 -> StayOverview(nav, o, canEdit, makePdf)
             1 -> JourneyPart(nav, o, canEdit)
             else -> VendorsTab(o, canEdit)
+        }
+    }
+}
+
+/** A yatra's काम tab: the work list, the team and the contacts, one at a time. */
+@Composable
+private fun YatraWorkTab(
+    part: Int, setPart: (Int) -> Unit,
+    work: @Composable () -> Unit, team: @Composable () -> Unit, contacts: @Composable () -> Unit,
+) {
+    val s = S
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            listOf(s.tabDuties, s.yatraTeam, s.yatraContacts).forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = part == i,
+                    onClick = { setPart(i) },
+                    shape = SegmentedButtonDefaults.itemShape(i, 3),
+                ) { Text(label, fontWeight = if (part == i) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            when (part) {
+                0 -> work()
+                1 -> team()
+                else -> contacts()
+            }
         }
     }
 }
