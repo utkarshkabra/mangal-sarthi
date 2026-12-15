@@ -4,7 +4,19 @@ package com.utkarshkabra.mangalsarthi.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,15 +24,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.Train
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,18 +56,18 @@ import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Journey
 import com.utkarshkabra.mangalsarthi.data.Journeys
 import com.utkarshkabra.mangalsarthi.data.Occasion
-import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Stays
 import com.utkarshkabra.mangalsarthi.i18n.*
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
-import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
-import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
+import com.utkarshkabra.mangalsarthi.ui.components.SearchPill
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /*
- * The yatra's own home: the next food stop, the route (every train and bus), the places to stay,
- * the yatris and the work list stage by stage. Everything opens the screen that already handles it.
+ * A yatra has its own tabs: आज · सफ़र · ठहरना · यात्री · काम (see OccasionScreen).
+ * This file holds the parts that only a yatra has: the overview on आज and the यात्री tab.
  */
 
 /** A plan is a yatra when it was made as one, has a train or bus, or is called a yatra. */
@@ -53,38 +75,20 @@ fun isYatra(o: Occasion): Boolean =
     o.kind == Occasion.YATRA || o.events.any { it.journey != null } ||
         Regex("""(?i)yatra|yaatra|jatra|यात्रा|जात्रा""").containsMatchIn(o.name)
 
-/** On the आज tab of a yatra: one big card into the yatra plan. */
-@Composable
-fun YatraCard(nav: NavController, o: Occasion) {
-    if (!isYatra(o)) return
-    val s = S
-    val all = o.allDuties()
-    Card(
-        Modifier.fillMaxWidth().clickable { nav.navigate(Routes.yatra(o.id)) },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Icons.Default.Train, MaterialTheme.colorScheme.primary, 48.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(s.yatraPlan, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    s.yatraSummary(Journeys.of(o).size, o.stays.size, all.size, all.count { it.second.status == Duty.DONE }),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = s.openYatra)
-        }
-    }
-}
+/** The day the yatra leaves: its first dated train, bus or stage. */
+fun yatraStart(o: Occasion): Pair<LocalDate, String>? =
+    o.events.filter { !it.general && it.localDate() != null }
+        .minWithOrNull(compareBy<Event>({ it.localDate() }, { it.time.ifBlank { "99" } }))
+        ?.let { it.localDate()!! to it.name }
 
+/** The old yatra page's address now opens the plan itself, which shows the yatra's tabs. */
 @Composable
-fun YatraScreen(nav: NavController, occId: String) {
+fun YatraScreen(nav: NavController, occId: String) = OccasionScreen(nav, occId)
+
+/** On a yatra's आज tab: the next food stop, the route, the places, the yatris and the work stage by stage. */
+@Composable
+fun YatraTodayPart(nav: NavController, o: Occasion, canEdit: Boolean, onYatris: () -> Unit) {
     val s = S
-    val o = rememberOccasion(occId) ?: run { EmptyState(s.none); return }
-    val profile by Prefs.profile.collectAsState()
-    val canEdit = o.canEdit(profile.phone)
     val rides = Journeys.of(o)
     val now = LocalDateTime.now()
     // The next tea or meal on a train or bus that is still ahead.
@@ -96,89 +100,137 @@ fun YatraScreen(nav: NavController, occId: String) {
             if (at.isBefore(now)) null else Triple(e, d, at)
         }
         .minByOrNull { it.third }
-    val stages = sortedEvents(o).filter { it.duties.isNotEmpty() }
+    val stages = sortedEvents(o).filter { it.journey == null && it.duties.isNotEmpty() }
 
-    Scaffold(
-        topBar = {
-            MsTopBar(o.name, subtitle = s.yatraPlan, onBack = { nav.popBackStack() }, actions = {
-                // Team, sharing, all duties and settings live in the full plan.
-                TextButton(onClick = { nav.navigate(Routes.occ(o.id)) }) {
-                    Text(s.fullPlan, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-                }
-            })
-        },
-    ) { pad ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            nextFood?.let { (e, d, at) ->
-                item(key = "next") {
-                    Card(
-                        Modifier.fillMaxWidth().clickable { nav.navigate(Routes.duty(o.id, e.id, d.id)) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    ) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Restaurant, contentDescription = null)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(s.nextFood, style = MaterialTheme.typography.labelLarge)
-                                Text(d.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                val team = d.personIds.mapNotNull { o.person(it)?.name }
-                                Text(
-                                    listOf(Fmt.dateShort(at.toLocalDate(), s) + " " + Fmt.time(at.toLocalTime(), s), team.joinToString(", ").ifBlank { s.noOneFood })
-                                        .joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        nextFood?.let { (e, d, at) ->
+            Card(
+                Modifier.fillMaxWidth().clickable { nav.navigate(Routes.duty(o.id, e.id, d.id)) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Restaurant, contentDescription = null)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.nextFood, style = MaterialTheme.typography.labelLarge)
+                        Text(d.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        val team = d.personIds.mapNotNull { o.person(it)?.name }
+                        Text(
+                            listOf(Fmt.dateShort(at.toLocalDate(), s) + " " + Fmt.time(at.toLocalTime(), s), team.joinToString(", ").ifBlank { s.noOneFood })
+                                .joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }
+        }
 
-            // ---- Route ----
-            item(key = "h-route") { Heading(s.yatraRoute) }
-            if (rides.isEmpty()) item(key = "no-rides") { Text(s.noRidesShort, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(rides, key = { "r-" + it.id }) { e -> RideRow(o, e) { nav.navigate(Routes.ride(o.id, e.id)) } }
-            if (canEdit) item(key = "add-ride") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(
-                        onClick = { nav.navigate(Routes.rideEdit(o.id, "-")) },
-                        label = { Text(s.addRide) },
-                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    AssistChip(
-                        onClick = { nav.navigate(Routes.yatraPack(o.id)) },
-                        label = { Text(s.fillFromPack) },
-                        leadingIcon = { Icon(Icons.Default.TableView, contentDescription = null) },
-                        shape = RoundedCornerShape(12.dp),
-                    )
+        // ---- Route ----
+        Heading(s.yatraRoute)
+        if (rides.isEmpty()) Text(s.noRidesShort, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rides.forEach { e -> RideRow(e) { nav.navigate(Routes.ride(o.id, e.id)) } }
+        if (canEdit) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AssistChip(
+                onClick = { nav.navigate(Routes.rideEdit(o.id, "-")) },
+                label = { Text(s.addRide) },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                shape = RoundedCornerShape(12.dp),
+            )
+            AssistChip(
+                onClick = { nav.navigate(Routes.yatraPack(o.id)) },
+                label = { Text(s.planTitle) },
+                leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
+                shape = RoundedCornerShape(12.dp),
+            )
+        }
+
+        // ---- Places to stay ----
+        Heading(s.yatraStays)
+        if (o.stays.isEmpty()) Text(s.noPlacesYet, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        o.stays.forEach { st ->
+            val placed = st.rooms.sumOf { o.headcount(it.id) }
+            Tile(Icons.Default.Hotel, st.name, s.stayLine(st.rooms.size, st.rooms.sumOf { it.capacity }, placed)) {
+                nav.navigate(Routes.stay(o.id, st.id))
+            }
+        }
+
+        // ---- Yatris ----
+        Tile(Icons.Default.Group, s.yatris, s.yatrisLine(o.guests.sumOf { it.count }, o.waitingGuests().sumOf { it.count }), onYatris)
+
+        // ---- Work, stage by stage ----
+        if (stages.isNotEmpty()) Heading(s.yatraWork)
+        stages.forEach { e -> StageRow(e) { nav.navigate(Routes.event(o.id, e.id)) } }
+    }
+}
+
+/** यात्री: everyone on the yatra, with search, and where each one stays. Rooms are given and changed on the guests screen. */
+@Composable
+fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
+    val s = S
+    var query by rememberSaveable { mutableStateOf("") }
+    var noRoomOnly by rememberSaveable { mutableStateOf(false) }
+    val waiting = o.waitingGuests()
+    val base = if (noRoomOnly) waiting else o.guests
+    val list = base.filter { Stays.matches(it, query) || (query.isNotBlank() && it.from.contains(query.trim(), ignoreCase = true)) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "search") { SearchPill(query, { query = it }, s.searchYatris) }
+        item(key = "chips") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !noRoomOnly, onClick = { noRoomOnly = false }, label = { Text(s.allYatrisChip(o.guests.sumOf { it.count })) })
+                FilterChip(selected = noRoomOnly, onClick = { noRoomOnly = true }, label = { Text(s.noRoomChip(waiting.sumOf { it.count })) })
+            }
+        }
+        if (canEdit && o.guests.isNotEmpty()) item(key = "manage") {
+            FilledTonalButton(
+                onClick = { nav.navigate(Routes.guests(o.id, if (noRoomOnly) "wait" else "all")) },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Default.EditNote, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(s.roomsAndChanges, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (o.guests.isEmpty()) item(key = "empty") { EmptyState(s.noYatrisYet) }
+        if (query.isNotBlank()) item(key = "found") {
+            Text(if (list.isEmpty()) s.notFound else s.foundN(list.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        }
+        items(list, key = { it.id }) { g ->
+            val where = o.room(g.roomId)
+            val roomText = where?.let { (st, r) -> st.name + " · " + s.roomLabel(r.name, Stays.isNumberLike(r.name)) } ?: s.noRoomYet
+            Card(
+                Modifier.fillMaxWidth().clickable {
+                    if (where != null) nav.navigate(Routes.room(o.id, where.first.id, where.second.id))
+                    else nav.navigate(Routes.guests(o.id, "wait"))
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val extra = listOfNotNull(
+                            g.from.ifBlank { null },
+                            if (g.count > 1) s.peopleN(g.count) else null,
+                            g.phone.ifBlank { null },
+                        ).joinToString(" · ")
+                        if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "🏨 $roomText",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (where == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-
-            // ---- Places to stay ----
-            item(key = "h-stay") { Heading(s.yatraStays) }
-            if (o.stays.isEmpty()) item(key = "no-stay") { Text(s.noPlacesYet, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(o.stays, key = { "s-" + it.id }) { st ->
-                val placed = st.rooms.sumOf { o.headcount(it.id) }
-                Tile(Icons.Default.Hotel, st.name, s.stayLine(st.rooms.size, st.rooms.sumOf { it.capacity }, placed)) {
-                    nav.navigate(Routes.stay(o.id, st.id))
-                }
-            }
-
-            // ---- Yatris ----
-            item(key = "yatris") {
-                Tile(Icons.Default.Group, s.yatris, s.yatrisLine(o.guests.sumOf { it.count }, o.waitingGuests().sumOf { it.count })) {
-                    nav.navigate(Routes.guests(o.id, "all"))
-                }
-            }
-
-            // ---- Work, stage by stage ----
-            if (stages.isNotEmpty()) item(key = "h-work") { Heading(s.yatraWork) }
-            items(stages, key = { "w-" + it.id }) { e -> StageRow(e) { nav.navigate(Routes.event(o.id, e.id)) } }
         }
     }
 }
@@ -211,7 +263,7 @@ private fun Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: S
 }
 
 @Composable
-private fun RideRow(o: Occasion, e: Event, onClick: () -> Unit) {
+private fun RideRow(e: Event, onClick: () -> Unit) {
     val s = S
     val j = e.journey ?: return
     val food = e.duties.count { it.stopId.isNotBlank() }

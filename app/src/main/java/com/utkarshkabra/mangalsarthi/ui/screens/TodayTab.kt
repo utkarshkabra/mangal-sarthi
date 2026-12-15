@@ -97,6 +97,8 @@ private val weddingWords = listOf("फेरे", "पाणिग्रहण",
 
 /** The day everyone counts down to: the phere / wedding event if there is one, else the busiest last day. */
 fun mainDay(o: Occasion): Pair<LocalDate, String?>? {
+    // A yatra counts down to the day it leaves.
+    if (isYatra(o)) return yatraStart(o)
     val wedding = o.events
         .filter { e -> !e.general && e.localDate() != null && weddingWords.any { e.name.lowercase().contains(it) } }
         .minByOrNull { it.localDate()!! }
@@ -135,6 +137,7 @@ fun TodayTab(
     actions: @Composable () -> Unit,
     showNoOne: () -> Unit,
     showNoNumber: () -> Unit,
+    showYatris: () -> Unit = {},
 ) {
     val s = S
     val today = LocalDate.now()
@@ -232,8 +235,8 @@ fun TodayTab(
         }
 
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // ---- A yatra: straight into its plan ----
-            YatraCard(nav, o)
+            // ---- A yatra: next food stop, route, places, yatris, work by stage ----
+            if (isYatra(o)) YatraTodayPart(nav, o, canEdit, showYatris)
 
             // ---- My next duty ----
             if (me != null) {
