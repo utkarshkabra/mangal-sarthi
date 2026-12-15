@@ -318,7 +318,11 @@ fun DutyCard(
                         Icon(Icons.Default.Star, contentDescription = s.myDuty, tint = Accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(d.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(d.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                    if (d.status.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        StatusPill(d)
+                    }
                 }
                 val venue = d.venue.ifBlank { e.venue }
                 val showEventPill = showEvent && !e.general && e.name.trim() != d.title.trim()
