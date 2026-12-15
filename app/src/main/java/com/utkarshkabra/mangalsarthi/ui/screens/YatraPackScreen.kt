@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,20 @@ fun YatraPackScreen(nav: NavController, occId: String) {
     var work by remember { mutableStateOf(true) }
     var contacts by remember { mutableStateOf(true) }
     var yatris by remember { mutableStateOf(true) }
+
+    // A plan file tapped outside the app arrives here already read; show it straight away.
+    LaunchedEffect(Unit) {
+        val text = PlanFile.pending.value ?: return@LaunchedEffect
+        PlanFile.pending.value = null
+        busy = true
+        val read = withContext(Dispatchers.Default) { runCatching { PlanFile.read(text) }.getOrNull() }
+        busy = false
+        when {
+            read == null -> error = s.planFailed
+            read.isEmpty -> error = s.packNothing
+            else -> plan = read
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult

@@ -11,6 +11,17 @@ import kotlinx.serialization.Serializable
  */
 object PlanFile {
 
+    /** A plan file opened from outside the app (tapped in WhatsApp or another app), waiting to be added. */
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** True for the text of a plan file, so it is not mistaken for a shared plan link. */
+    fun isPlanText(text: String): Boolean =
+        text.trimStart('﻿', ' ', '\n', '\r', '\t').startsWith("{") && text.contains("\"mangalSarthiPlan\"")
+
+    /** The plan's name written in the file, read without reading the whole file. */
+    fun nameIn(text: String): String =
+        Regex(""""name"\s*:\s*"([^"]*)"""").find(text)?.groupValues?.get(1).orEmpty()
+
     @Serializable
     class FRoom(
         val place: String = "", val floor: String = "", val side: String = "", val room: String = "",
