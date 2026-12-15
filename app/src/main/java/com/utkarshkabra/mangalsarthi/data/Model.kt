@@ -40,7 +40,13 @@ data class Occasion(
     @SerialName("sy") val stays: List<Stay> = emptyList(),
     /** Guests who need a place to stay: in a room, or still waiting for one. */
     @SerialName("gs") val guests: List<Guest> = emptyList(),
+    /** What kind of plan this is: [YATRA] for a yatra, blank for any other aayojan. */
+    @SerialName("ky") val kind: String = "",
 ) {
+    companion object {
+        const val YATRA = "yatra"
+    }
+
     fun person(id: String): Person? = people.firstOrNull { it.id == id }
 
     fun stay(id: String): Stay? = stays.firstOrNull { it.id == id }

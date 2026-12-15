@@ -121,6 +121,7 @@ object PlanOps {
                 id = Ids.new(),
                 name = newName,
                 host = source.host,
+                kind = source.kind,
                 events = events,
                 people = people,
                 vendors = vendors,
