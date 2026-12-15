@@ -49,3 +49,18 @@ val Strings.noPlacesYet: String
 val Strings.noRidesShort: String get() = pick("No train or bus yet", "अभी कोई ट्रेन या बस नहीं", "अजून ट्रेन किंवा बस नाही")
 val Strings.yatrasTitle: String get() = pick("Yatras", "यात्राएँ", "यात्रा")
 val Strings.fullPlan: String get() = pick("Full plan", "पूरी योजना", "पूर्ण योजना")
+
+/* The two kinds of plan on the "new plan" screen. */
+val Strings.kindEvent: String get() = pick("Event", "कार्यक्रम", "कार्यक्रम")
+val Strings.kindYatra: String get() = pick("Yatra", "यात्रा", "यात्रा")
+val Strings.kindEventHelp: String
+    get() = pick(
+        "Weddings, griha pravesh, katha and other functions, with duties and samagri.",
+        "विवाह, गृह प्रवेश, कथा और दूसरे कार्यक्रम — काम और सामग्री के साथ।",
+        "विवाह, गृहप्रवेश, कथा आणि इतर कार्यक्रम — कामे आणि साहित्यासह.",
+    )
+fun Strings.stagesTasks(stages: Int, tasks: Int): String = pick(
+    "$stages stages · $tasks tasks",
+    "$stages हिस्से · $tasks काम",
+    "$stages टप्पे · $tasks कामे",
+)
