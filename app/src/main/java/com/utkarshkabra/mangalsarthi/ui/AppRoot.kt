@@ -49,6 +49,7 @@ import com.utkarshkabra.mangalsarthi.ui.screens.ImportScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RideEditScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RideScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.YatraPackScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.YatraScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PlaceScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RoomScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
@@ -91,6 +92,8 @@ object Routes {
     /** Add ([ev] "-") or change a ride. */
     fun rideEdit(occ: String, ev: String) = "rideEdit/$occ/$ev"
     fun yatraPack(occ: String) = "yatraPack/$occ"
+    /** The yatra's home: route, places, yatris, work by stage. */
+    fun yatra(occ: String) = "yatra/$occ"
 }
 
 @Composable
@@ -219,6 +222,7 @@ private fun MainNav() {
         composable("ride/{occ}/{ev}") { RideScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
         composable("rideEdit/{occ}/{ev}") { RideEditScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "-") }
         composable("yatraPack/{occ}") { YatraPackScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("yatra/{occ}") { YatraScreen(nav, it.arguments?.getString("occ") ?: "") }
     }
 }
 

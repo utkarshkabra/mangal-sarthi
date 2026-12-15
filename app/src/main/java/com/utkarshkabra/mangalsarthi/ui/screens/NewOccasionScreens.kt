@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.utkarshkabra.mangalsarthi.data.Dates
+import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.PlanOps
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
@@ -48,6 +50,11 @@ import com.utkarshkabra.mangalsarthi.data.Templates
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.copyStays
+import com.utkarshkabra.mangalsarthi.i18n.newYatra
+import com.utkarshkabra.mangalsarthi.i18n.newYatraHelp
+import com.utkarshkabra.mangalsarthi.i18n.yatraFirstDay
+import com.utkarshkabra.mangalsarthi.i18n.yatraName
+import com.utkarshkabra.mangalsarthi.i18n.yatraNameHint
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
@@ -84,6 +91,21 @@ fun NewOccasionScreen(nav: NavController) {
                     }
                 }
             }
+            item {
+                Card(
+                    Modifier.fillMaxWidth().clickable { nav.navigate(Routes.create(YATRA_TEMPLATE)) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Train, contentDescription = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(s.newYatra, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(s.newYatraHelp, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
             item { SectionHeader(s.chooseTemplate) }
             items(Templates.all, key = { it.id }) { t ->
                 ElevatedCard(Modifier.fillMaxWidth().clickable { nav.navigate(Routes.create(t.id)) }) {
@@ -107,6 +129,7 @@ fun NewOccasionScreen(nav: NavController) {
 @Composable
 fun CreateFromTemplateScreen(nav: NavController, templateId: String) {
     val s = S
+    val yatra = templateId == YATRA_TEMPLATE
     val template = Templates.all.firstOrNull { it.id == templateId } ?: Templates.blank
     val profile by Prefs.profile.collectAsState()
     var name by rememberSaveable { mutableStateOf("") }
@@ -115,16 +138,17 @@ fun CreateFromTemplateScreen(nav: NavController, templateId: String) {
     fun create() {
         val now = System.currentTimeMillis()
         val d = Dates.parseDate(mainDate) ?: LocalDate.now()
+        val made = Templates.apply(template, name.trim(), d, s.code, now)
         val occ = PlanOps.withOrganizer(
-            Templates.apply(template, name.trim(), d, s.code, now),
+            if (yatra) made.copy(kind = Occasion.YATRA) else made,
             profile.name, profile.phone, now,
         )
         Repo.write(occ)
-        nav.navigate(Routes.occ(occ.id)) { popUpTo(Routes.HOME) }
+        nav.navigate(if (yatra) Routes.yatra(occ.id) else Routes.occ(occ.id)) { popUpTo(Routes.HOME) }
     }
 
     Scaffold(
-        topBar = { MsTopBar(Templates.name(template, s.code), onBack = { nav.popBackStack() }) },
+        topBar = { MsTopBar(if (yatra) s.newYatra else Templates.name(template, s.code), onBack = { nav.popBackStack() }) },
         bottomBar = { SaveBar(s.create, enabled = name.isNotBlank(), onSave = { create() }) },
     ) { pad ->
         Column(
@@ -133,11 +157,11 @@ fun CreateFromTemplateScreen(nav: NavController, templateId: String) {
         ) {
             OutlinedTextField(
                 value = name, onValueChange = { name = it },
-                label = { Text(s.occasionName) }, placeholder = { Text(s.occasionNameHint) },
+                label = { Text(if (yatra) s.yatraName else s.occasionName) }, placeholder = { Text(if (yatra) s.yatraNameHint else s.occasionNameHint) },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            DateField(s.mainDate, mainDate) { mainDate = it }
-            Text(s.mainDateHelp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DateField(if (yatra) s.yatraFirstDay else s.mainDate, mainDate) { mainDate = it }
+            if (!yatra) Text(s.mainDateHelp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -216,6 +240,9 @@ fun CopyOccasionScreen(nav: NavController) {
         }
     }
 }
+
+/** The "नई यात्रा" card opens the blank plan marked as a yatra. */
+private const val YATRA_TEMPLATE = "yatra"
 
 @Composable
 fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
