@@ -42,8 +42,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.compose.runtime.collectAsState
+import com.utkarshkabra.mangalsarthi.data.PlanFile
+import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Xlsx
 import com.utkarshkabra.mangalsarthi.data.YatraPack
+import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.i18n.*
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
@@ -54,14 +59,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Fill a yatra from one Excel file: read it, show what was found, add the parts that are ticked. */
+/** Opened with this instead of a plan's id, the file makes a new plan. */
+const val NEW_FROM_FILE = "new"
+
+/**
+ * Fill a plan from one file, a ready plan file (.msplan) or an Excel pack: read it, show what was found,
+ * add the parts that are ticked. Opened from the "new plan" screen, it makes a new plan from the file.
+ */
 @Composable
 fun YatraPackScreen(nav: NavController, occId: String) {
     val s = S
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val o = rememberOccasion(occId) ?: run { EmptyState(s.none); return }
-    var pack by remember { mutableStateOf<YatraPack.Pack?>(null) }
+    val profile by Prefs.profile.collectAsState()
+    val isNew = occId == NEW_FROM_FILE
+    val o = rememberOccasion(occId)
+    if (!isNew && o == null) { EmptyState(s.none); return }
+    var plan by remember { mutableStateOf<PlanFile.Plan?>(null) }
     var fileName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -70,6 +84,7 @@ fun YatraPackScreen(nav: NavController, occId: String) {
     var rides by remember { mutableStateOf(true) }
     var work by remember { mutableStateOf(true) }
     var contacts by remember { mutableStateOf(true) }
+    var yatris by remember { mutableStateOf(true) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -77,31 +92,54 @@ fun YatraPackScreen(nav: NavController, occId: String) {
         error = null
         scope.launch {
             val read = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)!!.use { YatraPack.read(Xlsx.read(it)) } }.getOrNull()
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    if (PlanFile.looksLikePlan(bytes.copyOf(minOf(bytes.size, 64)))) PlanFile.read(String(bytes, Charsets.UTF_8))
+                    else PlanFile.Plan("", "", YatraPack.read(Xlsx.read(bytes.inputStream())), emptyList())
+                }.getOrNull()
             }
             busy = false
             fileName = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+            plan = null
             when {
-                read == null -> error = s.packFailed
+                read == null -> error = s.planFailed
                 read.isEmpty -> error = s.packNothing
-                else -> pack = read
+                else -> plan = read
             }
         }
     }
 
-    val p = pack
+    val pl = plan
+    val p = pl?.pack
+    val newName = pl?.name.orEmpty().ifBlank { fileName.substringBeforeLast('.').ifBlank { s.planTitle } }
     Scaffold(
-        topBar = { MsTopBar(s.packTitle, subtitle = o.name, onBack = { nav.popBackStack() }) },
+        topBar = { MsTopBar(if (isNew) s.planOpen else s.planTitle, subtitle = o?.name, onBack = { nav.popBackStack() }) },
         bottomBar = {
-            if (p != null) SaveBar(s.packAdd, enabled = !saving && (rooms || rides || work || contacts), onSave = {
+            if (pl != null && p != null) SaveBar(s.packAdd, enabled = !saving && (rooms || rides || work || contacts || yatris), onSave = {
                 if (saving) return@SaveBar
                 saving = true
                 scope.launch {
                     withFrameNanos { }
                     delay(60)
-                    val a = YatraPack.apply(o.id, p, rooms && p.rooms.isNotEmpty(), rides && p.rides.isNotEmpty(), work && p.work.isNotEmpty(), contacts && p.contacts.isNotEmpty())
-                    Toast.makeText(context, s.packDone(a.rooms, a.rides, a.tasks, a.contacts), Toast.LENGTH_LONG).show()
-                    if (nav.currentBackStackEntry?.destination?.route?.startsWith("yatraPack") == true) nav.popBackStack()
+                    val target = o?.id ?: PlanFile.newOccasion(pl, newName, profile.name, profile.phone).also { Repo.write(it) }.id
+                    if (pl.kind.isNotBlank() && Repo.get(target)?.kind.isNullOrBlank()) Repo.update(target) { it.copy(kind = pl.kind) }
+                    val r = rooms && p.rooms.isNotEmpty()
+                    val ri = rides && p.rides.isNotEmpty()
+                    val w = work && p.work.isNotEmpty()
+                    val c = contacts && p.contacts.isNotEmpty()
+                    val a = if (r || ri || w || c) YatraPack.apply(target, p, r, ri, w, c) else null
+                    val ny = if (yatris && pl.yatris.isNotEmpty()) PlanFile.addYatris(target, pl.yatris) else 0
+                    val msg = listOfNotNull(
+                        a?.let { s.packDone(it.rooms, it.rides, it.tasks, it.contacts) },
+                        if (pl.yatris.isNotEmpty() && yatris) s.planYatrisAdded(ny) else null,
+                    ).joinToString("\n")
+                    if (msg.isNotBlank()) Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    if (nav.currentBackStackEntry?.destination?.route?.startsWith("yatraPack") == true) {
+                        if (isNew) {
+                            val made = Repo.get(target)
+                            nav.navigate(if (made != null && isYatra(made)) Routes.yatra(target) else Routes.occ(target)) { popUpTo(Routes.HOME) }
+                        } else nav.popBackStack()
+                    }
                 }
             })
         },
@@ -110,16 +148,16 @@ fun YatraPackScreen(nav: NavController, occId: String) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(s.packHelp, style = MaterialTheme.typography.bodyMedium)
+            Text(s.planHelp, style = MaterialTheme.typography.bodyMedium)
             Button(
-                onClick = { picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")) },
+                onClick = { picker.launch(arrayOf("*/*")) },
                 enabled = !busy && !saving,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
             ) {
                 Icon(Icons.Default.UploadFile, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
-                Text(s.packPick, fontWeight = FontWeight.Bold)
+                Text(s.planPick, fontWeight = FontWeight.Bold)
             }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
@@ -135,8 +173,12 @@ fun YatraPackScreen(nav: NavController, occId: String) {
                     }
                 }
             }
-            if (p != null) {
+            if (pl != null && p != null) {
                 if (fileName.isNotBlank()) Text(fileName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (o != null) s.planWillAdd(o.name) else s.planWillCreate(newName),
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                )
                 if (p.rooms.isNotEmpty()) PackPart(s.packRooms, s.packRoomsLine(p.rooms.size, p.places.size, p.rooms.sumOf { it.capacity }), p.places.joinToString(" · "), rooms) { rooms = it }
                 if (p.rides.isNotEmpty()) PackPart(
                     s.packRides,
@@ -145,6 +187,10 @@ fun YatraPackScreen(nav: NavController, occId: String) {
                 ) { rides = it }
                 if (p.work.isNotEmpty()) PackPart(s.packWork, s.packWorkLine(p.work.size, p.stages.size), p.stages.filter { it.isNotBlank() }.joinToString(" · "), work) { work = it }
                 if (p.contacts.isNotEmpty()) PackPart(s.packContacts, s.packContactsLine(p.contacts.size), "", contacts) { contacts = it }
+                if (pl.yatris.isNotEmpty()) PackPart(
+                    s.yatris, s.planYatrisLine(pl.yatris.size, pl.yatris.sumOf { it.count }),
+                    pl.yatris.map { it.from }.filter { it.isNotBlank() }.distinct().joinToString(" · "), yatris,
+                ) { yatris = it }
                 if (p.skipped.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(s.packSkipped(p.skipped.size), fontWeight = FontWeight.SemiBold)

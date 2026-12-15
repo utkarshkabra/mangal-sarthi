@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Train
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,6 +62,8 @@ import com.utkarshkabra.mangalsarthi.i18n.kindEventHelp
 import com.utkarshkabra.mangalsarthi.i18n.kindYatra
 import com.utkarshkabra.mangalsarthi.i18n.newYatra
 import com.utkarshkabra.mangalsarthi.i18n.newYatraHelp
+import com.utkarshkabra.mangalsarthi.i18n.planOpen
+import com.utkarshkabra.mangalsarthi.i18n.planOpenHelp
 import com.utkarshkabra.mangalsarthi.i18n.stagesTasks
 import com.utkarshkabra.mangalsarthi.i18n.yatraFirstDay
 import com.utkarshkabra.mangalsarthi.i18n.yatraName
@@ -120,6 +123,21 @@ fun NewOccasionScreen(nav: NavController) {
                                 Text(s.copyFromPrevious, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(s.copyFromPreviousHelp, style = MaterialTheme.typography.bodyMedium)
                             }
+                        }
+                    }
+                }
+            }
+            item {
+                Card(
+                    Modifier.fillMaxWidth().clickable { nav.navigate(Routes.yatraPack(NEW_FROM_FILE)) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(s.planOpen, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(s.planOpenHelp, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
