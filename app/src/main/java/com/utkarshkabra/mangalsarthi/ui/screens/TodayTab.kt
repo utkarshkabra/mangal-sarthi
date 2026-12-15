@@ -232,6 +232,9 @@ fun TodayTab(
         }
 
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ---- A yatra: straight into its plan ----
+            YatraCard(nav, o)
+
             // ---- My next duty ----
             if (me != null) {
                 Label(s.yourNextDuty)

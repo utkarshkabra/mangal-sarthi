@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,6 +87,9 @@ import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.appColour
 import com.utkarshkabra.mangalsarthi.i18n.appColourHelp
 import com.utkarshkabra.mangalsarthi.i18n.updateNow
+import com.utkarshkabra.mangalsarthi.i18n.yatraPlan
+import com.utkarshkabra.mangalsarthi.i18n.yatris
+import com.utkarshkabra.mangalsarthi.i18n.yatrasTitle
 import com.utkarshkabra.mangalsarthi.reminders.Notifications
 import com.utkarshkabra.mangalsarthi.reminders.ReminderScheduler
 import com.utkarshkabra.mangalsarthi.share.PlanLink
@@ -287,7 +291,15 @@ fun HomeScreen(nav: NavController) {
                 }
             }
 
-            item { SectionHeader(s.myOccasions) }
+            // Yatras have their own place on the home screen and open on the yatra plan.
+            val yatras = occasions.filter { isYatra(it) }
+            if (yatras.isNotEmpty()) {
+                item { SectionHeader(s.yatrasTitle) }
+                items(yatras, key = { "y-" + it.id }) { o ->
+                    OccasionCard(o, profile.phone, yatra = true) { nav.navigate(Routes.yatra(o.id)) }
+                }
+            }
+            if (occasions.isEmpty() || occasions.any { !isYatra(it) }) item { SectionHeader(s.myOccasions) }
             if (occasions.isEmpty()) {
                 item {
                     Column {
@@ -302,7 +314,7 @@ fun HomeScreen(nav: NavController) {
                     }
                 }
             }
-            items(occasions, key = { it.id }) { o ->
+            items(occasions.filter { !isYatra(it) }, key = { it.id }) { o ->
                 OccasionCard(o, profile.phone) { nav.navigate(Routes.occ(o.id)) }
             }
         }
@@ -312,7 +324,7 @@ fun HomeScreen(nav: NavController) {
 }
 
 @Composable
-private fun OccasionCard(o: Occasion, myPhone: String, onClick: () -> Unit) {
+private fun OccasionCard(o: Occasion, myPhone: String, yatra: Boolean = false, onClick: () -> Unit) {
     val s = S
     val role = o.roleOf(myPhone)
     Card(
@@ -335,7 +347,10 @@ private fun OccasionCard(o: Occasion, myPhone: String, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Pill(s.eventsCount(o.events.count { !it.general }))
+            if (yatra) {
+                Pill(s.yatraPlan, icon = Icons.Default.Train)
+                if (o.guests.isNotEmpty()) Pill(s.yatris + " " + o.guests.sumOf { it.count })
+            } else Pill(s.eventsCount(o.events.count { !it.general }))
             Pill(s.dutiesCount(o.allDuties().size))
             Pill(
                 when (role) {
