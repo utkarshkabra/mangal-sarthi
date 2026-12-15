@@ -109,8 +109,10 @@ import com.utkarshkabra.mangalsarthi.i18n.useOccasionSetting
 import com.utkarshkabra.mangalsarthi.i18n.whoWillDoIt
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
+import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
+import com.utkarshkabra.mangalsarthi.ui.components.DutyTripBlock
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.IconLine
 import com.utkarshkabra.mangalsarthi.ui.components.LoudRow
@@ -532,6 +534,7 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
             }
 
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DutyTripBlock(o, event, d, canEdit) { evId -> nav.navigate(Routes.ride(o.id, evId)) }
                 LoudRow(o, event.id, d, canEdit, mine)
 
                 // ---- Who will do it ----
