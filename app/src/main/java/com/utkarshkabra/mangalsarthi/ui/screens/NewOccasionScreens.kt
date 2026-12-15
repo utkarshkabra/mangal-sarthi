@@ -47,6 +47,7 @@ import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Templates
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.copyStays
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
@@ -155,12 +156,13 @@ fun CopyOccasionScreen(nav: NavController) {
     var vendors by rememberSaveable { mutableStateOf(true) }
     var events by rememberSaveable { mutableStateOf(true) }
     var assignments by rememberSaveable { mutableStateOf(true) }
+    var stays by rememberSaveable { mutableStateOf(true) }
 
     fun create() {
         val src = source ?: return
         val occ = PlanOps.copyFrom(
             src, name.trim(), oldMain, newMain,
-            PlanOps.CopyOptions(people, vendors, events, assignments),
+            PlanOps.CopyOptions(people, vendors, events, assignments, stays),
             profile.name, profile.phone, System.currentTimeMillis(),
         )
         Repo.write(occ)
@@ -194,6 +196,7 @@ fun CopyOccasionScreen(nav: NavController) {
             CheckRow(s.copyVendors, vendors) { vendors = it }
             CheckRow(s.copyEvents, events) { events = it }
             if (events && people) CheckRow(s.copyAssignments, assignments) { assignments = it }
+            if (source != null && source.stays.isNotEmpty()) CheckRow(s.copyStays, stays) { stays = it }
 
             SectionHeader(s.occasionName)
             OutlinedTextField(

@@ -71,6 +71,8 @@ object ReminderScheduler {
             val digest = iCanEdit && profile.remindAll
 
             for ((e, d) in o.allDuties()) {
+                // A duty marked done needs no more reminders.
+                if (d.status == "ok") continue
                 val mine = me != null && me.id in d.personIds
                 if (!mine && !digest) continue
                 val loud = mine && (d.loud || d.id in loudHere)
