@@ -118,12 +118,17 @@ object PlanFile {
         Repo.update(occId) { o ->
             val t = System.currentTimeMillis()
             val all = o.guests.toMutableList()
+            // Each yatri already in the plan matches at most one line of the file, and lines of the file never
+            // match each other, so two different people with the same name both come in.
+            val before = o.guests.size
+            val used = HashSet<Int>()
             for (g in list) {
-                val i = all.indexOfFirst { same(it, g) }
-                if (i < 0) {
+                val i = (0 until before).firstOrNull { it !in used && same(all[it], g) }
+                if (i == null) {
                     all += g.copy(updatedAt = t)
                     added++
                 } else {
+                    used += i
                     val old = all[i]
                     val filled = old.copy(
                         phone = old.phone.ifBlank { g.phone },
