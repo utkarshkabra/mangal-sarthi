@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import com.utkarshkabra.mangalsarthi.AppEvents
 import com.utkarshkabra.mangalsarthi.data.Live
 import com.utkarshkabra.mangalsarthi.data.Occasion
+import com.utkarshkabra.mangalsarthi.data.PlanFile
 import com.utkarshkabra.mangalsarthi.data.PlanOps
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
@@ -49,6 +50,7 @@ import com.utkarshkabra.mangalsarthi.ui.screens.ImportScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RideEditScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RideScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.YatraPackScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.PlanFileChooser
 import com.utkarshkabra.mangalsarthi.ui.screens.YatraScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PlaceScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RoomScreen
@@ -169,7 +171,19 @@ private fun MainNav() {
     }
 
     val liveInvite = remember(incoming) { LiveLink.find(incoming) }
-    if (incoming != null && liveInvite != null) {
+    val planFileText = remember(incoming) { incoming?.takeIf { PlanFile.isPlanText(it) } }
+    if (planFileText != null) {
+        // A ready plan file (.msplan): ask which plan it goes into, then show what it will add.
+        PlanFileChooser(
+            planFileText,
+            onPick = { target ->
+                PlanFile.pending.value = planFileText
+                AppEvents.incomingText.value = null
+                nav.navigate(Routes.yatraPack(target))
+            },
+            onDismiss = { AppEvents.incomingText.value = null },
+        )
+    } else if (incoming != null && liveInvite != null) {
         LiveJoinDialog(
             liveInvite,
             onOpen = { occId ->

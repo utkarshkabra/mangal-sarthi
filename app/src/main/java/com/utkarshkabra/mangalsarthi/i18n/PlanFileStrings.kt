@@ -33,4 +33,6 @@ fun Strings.planYatrisLine(names: Int, people: Int): String =
     pick("$names names · $people people", "$names नाम · $people लोग", "$names नावे · $people लोक")
 fun Strings.planWillCreate(name: String): String = pick("A new plan will be made: $name", "नई योजना बनेगी: $name", "नवी योजना बनेल: $name")
 fun Strings.planWillAdd(name: String): String = pick("Will be added to: $name", "इसमें जुड़ेगा: $name", "यात जोडले जाईल: $name")
+val Strings.planAddTo: String get() = pick("Add this plan file to", "यह योजना फ़ाइल किसमें जोड़ें?", "ही योजना फाइल कशात जोडायची?")
+val Strings.planMakeNew: String get() = pick("Make a new plan from it", "इससे नई योजना बनाएं", "यातून नवी योजना बनवा")
 fun Strings.planYatrisAdded(n: Int): String = pick("$n yatris added", "$n यात्री जुड़े", "$n यात्री जोडले")
