@@ -46,6 +46,9 @@ import com.utkarshkabra.mangalsarthi.ui.screens.AddEventScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.AddGuestScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.GuestsScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.ImportScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.RideEditScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.RideScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.YatraPackScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PlaceScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RoomScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
@@ -83,6 +86,11 @@ object Routes {
     fun guests(occ: String, mode: String) = "guests/$occ/$mode"
     /** Add guests from a list; [stay] is the place it was opened from, or "-". */
     fun importList(occ: String, stay: String) = "importList/$occ/$stay"
+    /** A train or bus ride (an event with stations). */
+    fun ride(occ: String, ev: String) = "ride/$occ/$ev"
+    /** Add ([ev] "-") or change a ride. */
+    fun rideEdit(occ: String, ev: String) = "rideEdit/$occ/$ev"
+    fun yatraPack(occ: String) = "yatraPack/$occ"
 }
 
 @Composable
@@ -208,6 +216,9 @@ private fun MainNav() {
         composable("addGuest/{occ}/{room}") { AddGuestScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("room") ?: "-") }
         composable("guests/{occ}/{mode}") { GuestsScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("mode") ?: "all") }
         composable("importList/{occ}/{stay}") { ImportScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("stay") ?: "-") }
+        composable("ride/{occ}/{ev}") { RideScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
+        composable("rideEdit/{occ}/{ev}") { RideEditScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "-") }
+        composable("yatraPack/{occ}") { YatraPackScreen(nav, it.arguments?.getString("occ") ?: "") }
     }
 }
 
