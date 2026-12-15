@@ -62,6 +62,8 @@ object PlanOps {
         val vendors: Boolean = true,
         val events: Boolean = true,
         val assignments: Boolean = true,
+        /** Places and their rooms, without the guests. */
+        val stays: Boolean = true,
     )
 
     /**
@@ -99,6 +101,9 @@ object PlanOps {
                         date = Dates.shift(d.date, shift),
                         endDate = Dates.shift(d.endDate, shift),
                         personIds = if (opts.assignments && opts.people) d.personIds.mapNotNull { personIdMap[it] } else emptyList(),
+                        // A new yatra starts with nothing done.
+                        status = "",
+                        done = emptyList(),
                         updatedAt = now,
                     )
                 },
@@ -106,6 +111,10 @@ object PlanOps {
         } else emptyList()
 
         val vendors = if (opts.vendors) source.vendors.map { it.copy(id = Ids.new(), updatedAt = now) } else emptyList()
+
+        val stays = if (opts.stays) source.stays.map { st ->
+            st.copy(id = Ids.new(), updatedAt = now, rooms = st.rooms.map { it.copy(id = Ids.new(), updatedAt = now) })
+        } else emptyList()
 
         return withOrganizer(
             Occasion(
@@ -115,6 +124,7 @@ object PlanOps {
                 events = events,
                 people = people,
                 vendors = vendors,
+                stays = stays,
                 families = source.families,
                 remindFirstMin = source.remindFirstMin,
                 remindSecondMin = source.remindSecondMin,

@@ -101,6 +101,8 @@ data class Event(
     @SerialName("g") val general: Boolean = false,
     @SerialName("u") val updatedAt: Long = 0,
     @SerialName("k") val duties: List<Duty> = emptyList(),
+    /** A train or bus ride, with its stations. Its food stops are duties of this event (see [Duty.stopId]). */
+    @SerialName("jy") val journey: Journey? = null,
 ) {
     fun localDate(): LocalDate? = Dates.parseDate(date)
     fun localTime(): LocalTime? = Dates.parseTime(time)
@@ -129,7 +131,16 @@ data class Duty(
     @SerialName("al") val loud: Boolean = false,
     /** When something that matters to its team last changed (not samagri ticks). Used for "seen". */
     @SerialName("ch") val changedAt: Long = 0,
+    /** The station this duty belongs to, when it is food or tea at a stop of its event's journey. */
+    @SerialName("sp") val stopId: String = "",
+    /** "" still to do, [Duty.DONE] done, [Duty.CHECK] needs checking. */
+    @SerialName("st") val status: String = "",
 ) {
+    companion object {
+        const val DONE = "ok"
+        const val CHECK = "ck"
+    }
+
     fun startDate(): LocalDate? = Dates.parseDate(date)
     fun endDateOrStart(): LocalDate? = Dates.parseDate(endDate) ?: startDate()
     fun localTime(): LocalTime? = Dates.parseTime(time)
