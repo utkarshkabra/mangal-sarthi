@@ -54,7 +54,7 @@ object Repo {
         if (before == null) return now
         val oldEvents = before.events.associateBy { it.id }
         val oldDuties = before.events.flatMap { it.duties }.associateBy { it.id }
-        fun core(d: Duty) = d.copy(updatedAt = 0, done = emptyList(), changedAt = 0)
+        fun core(d: Duty) = d.copy(updatedAt = 0, done = emptyList(), changedAt = 0, status = "")
         fun eventCore(e: Event) = listOf(e.name, e.date, e.time, e.venue, e.general.toString())
         return now.copy(events = now.events.map { e ->
             val moved = oldEvents[e.id]?.let { eventCore(it) != eventCore(e) } ?: false
