@@ -19,6 +19,11 @@ import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.utkarshkabra.mangalsarthi.R
 import com.utkarshkabra.mangalsarthi.data.Duty
+import com.utkarshkabra.mangalsarthi.data.Guest
+import com.utkarshkabra.mangalsarthi.data.Journeys
+import com.utkarshkabra.mangalsarthi.data.Ticket
+import com.utkarshkabra.mangalsarthi.data.Yatris
+import com.utkarshkabra.mangalsarthi.i18n.*
 import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Person
@@ -70,7 +75,7 @@ import java.time.LocalTime
  */
 object PlanPdf {
     /** ROOM_SLIPS takes a scope in place of a person: null for every room, "s:<place id>" or "r:<room id>". */
-    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS }
+    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS, COACHES, GROUPS, KURTA, YATRIS }
 
     class Result(val file: File, val uri: Uri, val pages: Int, val title: String)
 
@@ -82,6 +87,11 @@ object PlanPdf {
         Kind.ROOM_SLIPS -> personId?.takeIf { it.startsWith("s:") }?.let { o.stay(it.drop(2)) }?.let { s.slipsPdf + " · " + it.name }
             ?: personId?.takeIf { it.startsWith("r:") }?.let { o.room(it.drop(2)) }?.let { (_, r) -> s.slipsPdf + " · " + s.roomLabel(r.name, Stays.isNumberLike(r.name)) }
             ?: s.slipsPdf
+        // COACHES takes a ride's id in place of a person (null: every train with seats).
+        Kind.COACHES -> personId?.let { id -> o.events.firstOrNull { it.id == id } }?.let { s.coachList + " · " + it.name } ?: s.coachList
+        Kind.GROUPS -> s.pdfGroups
+        Kind.KURTA -> s.kurtaListTitle
+        Kind.YATRIS -> s.pdfYatris
     }
 
     fun make(context: Context, o: Occasion, kind: Kind, s: Strings, skin: Skin, personId: String? = null): Result {
@@ -112,7 +122,132 @@ object PlanPdf {
             Kind.BY_PERSON -> byPerson(w, o, s, personId)
             Kind.CONTACTS -> contacts(w, o, s)
             Kind.ROOM_SLIPS -> {}
+            Kind.COACHES -> coaches(w, o, s, personId)
+            Kind.GROUPS -> groups(w, o, s)
+            Kind.KURTA -> kurta(w, o, s)
+            Kind.YATRIS -> yatris(w, o, s)
         }
+    }
+
+    // ---------- Yatra lists ----------
+
+    /** Rides that have seats on them, in the order of the yatra. */
+    private fun seatedRides(o: Occasion): List<Event> = Journeys.of(o).filter { e -> o.guests.any { it.ticket(e.id) != null } }
+
+    /** "12779" rather than the ride's whole name, for a column heading. */
+    private fun rideShort(e: Event): String = e.journey?.number?.takeIf { it.isNotBlank() && it.any(Char::isDigit) } ?: e.name
+
+    private fun seatText(t: Ticket, s: Strings): String = s.ticketText(t)
+
+    private fun mf(g: Guest): String = listOf(g.gender, if (g.age > 0) g.age.toString() else "").filter { it.isNotBlank() }.joinToString(" ")
+
+    private fun roomOf(o: Occasion, g: Guest): String =
+        o.room(g.roomId)?.let { (st, r) -> st.name.substringBefore(" (").trim() + " · " + r.name } ?: "—"
+
+    private val byNumber = compareBy<Guest>({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.nameEn.ifBlank { it.name } })
+
+    /** Each train coach by coach (with the coach leader), then RAC, confirmed, waiting, details to come, joining later, bus, not coming. */
+    private fun coaches(w: Writer, o: Occasion, s: Strings, rideId: String?) {
+        val rides = seatedRides(o).filter { rideId == null || it.id == rideId }
+        if (rides.isEmpty()) { w.note(s.noTicketsYet); return }
+        val cols = listOf(Col(s.colSeat, 1.0f), Col("#", 0.5f), Col(s.pdfColName, 2.6f), Col(s.colMF, 0.7f), Col(s.pdfColMobile, 1.55f), Col(s.colGroup, 1.3f))
+        rides.forEachIndexed { i, e ->
+            if (i > 0) w.newPage()
+            val groups = Yatris.groups(o, e.id)
+            val tickets = o.guests.mapNotNull { it.ticket(e.id) }
+            val leaders = e.journey?.leaders.orEmpty()
+            w.section(e.name, tickets.count { it.onRide }.toString())
+            w.note(s.onRideLine(tickets.count { it.onRide }, tickets.count { it.seated }) + "\n" +
+                groups.joinToString("  ·  ") { g -> (if (g.coach.isNotBlank()) g.coach else s.groupTitle("", g.status, g.note)) + " " + g.people.size })
+            groups.forEach { g ->
+                val leader = leaders[g.coach]?.let { id -> o.guests.firstOrNull { it.id == id } }
+                w.heading(
+                    s.groupTitle(g.coach, g.status, g.note) + "  ·  " + g.people.size,
+                    leader?.let { s.coachLeader + ": " + it.name + "  " + Phones.pretty(it.phone) }.orEmpty(),
+                )
+                w.table(cols, g.people.map { (guest, t) ->
+                    val seat = when {
+                        t.seated -> listOf(t.berth, t.type).filter { it.isNotBlank() }.joinToString(" ")
+                        t.status == Ticket.OWN -> s.placeName(t.note).ifBlank { "—" }
+                        t.note.isNotBlank() -> t.note
+                        else -> "—"
+                    }
+                    listOf(
+                        Cell(seat, bold = true),
+                        Cell(if (guest.no > 0) guest.no.toString() else ""),
+                        Cell(guest.name, guest.nameEn.takeIf { it.isNotBlank() && it != guest.name }.orEmpty(), bold = leader?.id == guest.id),
+                        Cell(mf(guest)),
+                        Cell(Phones.pretty(guest.phone).ifBlank { "—" }),
+                        Cell(guest.through),
+                    )
+                })
+            }
+        }
+    }
+
+    /** One page for each group head (the "through" on the lists): their yatris, seats on every train, and room. */
+    private fun groups(w: Writer, o: Occasion, s: Strings) {
+        val rides = seatedRides(o)
+        val cols = listOf(Col("#", 0.45f), Col(s.pdfColName, 2.2f), Col(s.pdfColMobile, 1.35f)) +
+            rides.map { Col(rideShort(it), 1.05f) } + Col(s.colRoom, 1.1f)
+        val byGroup = o.guests.groupBy { it.through.trim() }.toList().sortedWith(compareBy({ it.first.isBlank() }, { it.first }))
+        w.note(s.pdfGroupsCount(byGroup.count { it.first.isNotBlank() }, o.guests.size))
+        byGroup.forEachIndexed { i, (name, list) ->
+            if (i > 0) w.newPage()
+            w.section(name.ifBlank { s.noGroup }, list.size.toString())
+            w.table(cols, list.sortedWith(byNumber).map { g ->
+                listOf(
+                    Cell(if (g.no > 0) g.no.toString() else ""),
+                    Cell(g.name, mf(g), bold = true),
+                    Cell(Phones.pretty(g.phone).ifBlank { "—" }),
+                ) + rides.map { e -> g.ticket(e.id)?.let { Cell(seatText(it, s)) } ?: Cell("—") } + Cell(roomOf(o, g))
+            })
+        }
+    }
+
+    /** Totals by size, then every name with a box to tick when the kurta is given. */
+    private fun kurta(w: Writer, o: Occasion, s: Strings) {
+        val list = o.guests.filter { it.kurta.isNotBlank() }.sortedBy { it.nameEn.ifBlank { it.name } }
+        val noSize = list.count { it.kurta == Ticket.KURTA_NO_SIZE }
+        w.note(s.kurtaSummary(list.size, list.size - noSize, list.count { it.kurtaGiven }))
+        val sizes = list.filter { it.kurta != Ticket.KURTA_NO_SIZE }.groupingBy { it.kurta }.eachCount().toSortedMap()
+        if (sizes.isNotEmpty() || noSize > 0) {
+            w.table(
+                listOf(Col(s.kurtaSize, 1f), Col(s.colCount, 1f)),
+                sizes.map { listOf(Cell(it.key, bold = true), Cell(it.value.toString())) } +
+                    (if (noSize > 0) listOf(listOf(Cell(s.kurtaNoSize, warn = true), Cell(noSize.toString()))) else emptyList()),
+            )
+        }
+        w.section(s.kurtaListTitle, list.size.toString())
+        val cols = listOf(Col("", 0.32f, checkbox = true), Col("#", 0.45f), Col(s.pdfColName, 2.6f), Col(s.kurtaSize, 0.8f), Col(s.pdfColMobile, 1.5f), Col(s.colGroup, 1.3f))
+        w.table(cols, list.map { g ->
+            listOf(
+                Cell(""),
+                Cell(if (g.no > 0) g.no.toString() else ""),
+                Cell(g.name, g.nameEn.takeIf { it.isNotBlank() && it != g.name }.orEmpty(), bold = true),
+                if (g.kurta == Ticket.KURTA_NO_SIZE) Cell("—", warn = true) else Cell(g.kurta, if (g.kurtaGiven) "✓ " + s.kurtaGiven else "", bold = true),
+                Cell(Phones.pretty(g.phone).ifBlank { "—" }),
+                Cell(g.through),
+            )
+        })
+    }
+
+    /** Everyone by member number: M/F, age, mobile, group, seat on each train, room. */
+    private fun yatris(w: Writer, o: Occasion, s: Strings) {
+        val rides = seatedRides(o)
+        val list = o.guests.sortedWith(byNumber)
+        w.note(s.pdfYatrisCount(list.size, list.count { it.gender == "M" }, list.count { it.gender == "F" }))
+        val cols = listOf(Col("#", 0.45f), Col(s.pdfColName, 2.0f), Col(s.colMF, 0.6f), Col(s.pdfColMobile, 1.3f), Col(s.colGroup, 1.0f)) +
+            rides.map { Col(rideShort(it), 0.95f) } + Col(s.colRoom, 0.95f)
+        w.table(cols, list.map { g ->
+            listOf(
+                Cell(if (g.no > 0) g.no.toString() else ""),
+                Cell(g.name, g.nameEn.takeIf { it.isNotBlank() && it != g.name }.orEmpty(), bold = true),
+                Cell(mf(g)),
+                Cell(Phones.pretty(g.phone).ifBlank { "—" }),
+                Cell(g.through),
+            ) + rides.map { e -> g.ticket(e.id)?.let { Cell(seatText(it, s)) } ?: Cell("—") } + Cell(roomOf(o, g))
+        })
     }
 
     // ---------- The four reports ----------
