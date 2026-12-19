@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.UploadFile
@@ -55,11 +56,13 @@ import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Ticket
 import com.utkarshkabra.mangalsarthi.data.Yatris
 import com.utkarshkabra.mangalsarthi.i18n.*
+import com.utkarshkabra.mangalsarthi.share.PlanPdf
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
+import com.utkarshkabra.mangalsarthi.ui.components.rememberPdfMaker
 
 /** A ride's coach list: coach by coach with berths and the coach leader, then RAC, waiting, joining later, bus, not coming. */
 @Composable
@@ -74,10 +77,14 @@ fun CoachScreen(nav: NavController, occId: String, rideId: String) {
     val tickets = o.guests.mapNotNull { it.ticket(rideId) }
     val leaders = ride.journey?.leaders.orEmpty()
     var pickFor by remember { mutableStateOf<Yatris.Group?>(null) }
+    val makePdf = rememberPdfMaker(o)
 
     Scaffold(
         topBar = {
             MsTopBar(s.coachList, subtitle = ride.name, onBack = { nav.popBackStack() }, actions = {
+                if (groups.isNotEmpty()) IconButton(onClick = { makePdf(PlanPdf.Kind.COACHES, rideId) }) {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = s.pdfDownload)
+                }
                 if (groups.isNotEmpty()) IconButton(onClick = { WhatsApp.share(context, coachText(s, o, ride.name, groups, leaders)) }) {
                     Icon(Icons.Default.Share, contentDescription = s.shareCoachList)
                 }
@@ -215,10 +222,14 @@ fun KurtaScreen(nav: NavController, occId: String) {
     val notGiven = onList.filter { !it.kurtaGiven }
     val list = when (filter) { 1 -> noSize; 2 -> notGiven; else -> onList }
     val sizes = onList.filter { it.kurta != Ticket.KURTA_NO_SIZE }.groupingBy { it.kurta }.eachCount().toSortedMap()
+    val makePdf = rememberPdfMaker(o)
 
     Scaffold(
         topBar = {
             MsTopBar(s.kurtaListTitle, subtitle = o.name, onBack = { nav.popBackStack() }, actions = {
+                if (onList.isNotEmpty()) IconButton(onClick = { makePdf(PlanPdf.Kind.KURTA, null) }) {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = s.pdfDownload)
+                }
                 if (onList.isNotEmpty()) IconButton(onClick = {
                     val text = buildString {
                         append("👕 *").append(s.kurtaListTitle).append("* · ").append(o.name).append("\n")

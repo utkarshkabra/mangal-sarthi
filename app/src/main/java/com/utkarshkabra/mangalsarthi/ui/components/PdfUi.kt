@@ -31,6 +31,10 @@ import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -95,6 +99,14 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfShare
 import com.utkarshkabra.mangalsarthi.i18n.pdfSheetHelp
 import com.utkarshkabra.mangalsarthi.i18n.slipsHelp
 import com.utkarshkabra.mangalsarthi.i18n.slipsPdf
+import com.utkarshkabra.mangalsarthi.i18n.coachList
+import com.utkarshkabra.mangalsarthi.i18n.kurtaListTitle
+import com.utkarshkabra.mangalsarthi.i18n.pdfCoachListHelp
+import com.utkarshkabra.mangalsarthi.i18n.pdfGroups
+import com.utkarshkabra.mangalsarthi.i18n.pdfGroupsHelp
+import com.utkarshkabra.mangalsarthi.i18n.pdfKurtaHelp
+import com.utkarshkabra.mangalsarthi.i18n.pdfYatris
+import com.utkarshkabra.mangalsarthi.i18n.pdfYatrisHelp
 import com.utkarshkabra.mangalsarthi.share.FreshPdf
 import com.utkarshkabra.mangalsarthi.share.PlanPdf
 import com.utkarshkabra.mangalsarthi.ui.theme.LocalSkin
@@ -275,6 +287,17 @@ fun PdfSheet(o: Occasion, make: PdfMaker, onDismiss: () -> Unit) {
                 PdfChoice(Icons.Default.Contacts, s.pdfContacts, s.pdfContactsHelp, Color(0xFF00796B)) { pick(PlanPdf.Kind.CONTACTS, null) }
                 if (o.stays.any { it.rooms.isNotEmpty() }) {
                     PdfChoice(Icons.Default.MeetingRoom, s.slipsPdf, s.slipsHelp, Color(0xFF8D4E2A)) { pick(PlanPdf.Kind.ROOM_SLIPS, null) }
+                }
+                // A yatra's lists: seats coach by coach, by group head, the kurta list and everyone.
+                if (o.guests.any { it.tickets.isNotEmpty() }) {
+                    PdfChoice(Icons.Default.Train, s.coachList, s.pdfCoachListHelp, Color(0xFFB3261E)) { pick(PlanPdf.Kind.COACHES, null) }
+                    PdfChoice(Icons.Default.Groups, s.pdfGroups, s.pdfGroupsHelp, Color(0xFF5D4037)) { pick(PlanPdf.Kind.GROUPS, null) }
+                }
+                if (o.guests.any { it.kurta.isNotBlank() }) {
+                    PdfChoice(Icons.Default.Checkroom, s.kurtaListTitle, s.pdfKurtaHelp, Color(0xFF00838F)) { pick(PlanPdf.Kind.KURTA, null) }
+                }
+                if (o.guests.any { it.no > 0 || it.tickets.isNotEmpty() }) {
+                    PdfChoice(Icons.Default.FormatListNumbered, s.pdfYatris, s.pdfYatrisHelp, Color(0xFF283593)) { pick(PlanPdf.Kind.YATRIS, null) }
                 }
             } else {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
