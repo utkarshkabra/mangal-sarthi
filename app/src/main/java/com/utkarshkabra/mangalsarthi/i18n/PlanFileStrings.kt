@@ -36,3 +36,12 @@ fun Strings.planWillAdd(name: String): String = pick("Will be added to: $name", 
 val Strings.planAddTo: String get() = pick("Add this plan file to", "यह योजना फ़ाइल किसमें जोड़ें?", "ही योजना फाइल कशात जोडायची?")
 val Strings.planMakeNew: String get() = pick("Make a new plan from it", "इससे नई योजना बनाएं", "यातून नवी योजना बनवा")
 fun Strings.planYatrisAdded(n: Int): String = pick("$n yatris added", "$n यात्री जुड़े", "$n यात्री जोडले")
+
+/* Sending the whole plan as one file (a copy to keep, or for someone who prepares updates). */
+val Strings.exportPlan: String get() = pick("Send plan as a file", "योजना फ़ाइल भेजें", "योजना फाइल पाठवा")
+val Strings.exportPlanHelp: String
+    get() = pick(
+        "The whole plan in one file: keep it as a copy, or send it to whoever prepares your updates",
+        "पूरी योजना एक फ़ाइल में — कॉपी रखें, या जो अपडेट बनाता है उसे भेजें",
+        "पूर्ण योजना एका फाइलमध्ये — प्रत ठेवा, किंवा अपडेट बनवणाऱ्याला पाठवा",
+    )

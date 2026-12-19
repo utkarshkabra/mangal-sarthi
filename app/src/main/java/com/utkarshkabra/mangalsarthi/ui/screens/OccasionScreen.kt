@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Home
@@ -144,7 +145,10 @@ import com.utkarshkabra.mangalsarthi.i18n.addYatri
 import com.utkarshkabra.mangalsarthi.i18n.yatraContacts
 import com.utkarshkabra.mangalsarthi.i18n.yatraTeam
 import com.utkarshkabra.mangalsarthi.i18n.yatris
+import com.utkarshkabra.mangalsarthi.i18n.exportPlan
+import com.utkarshkabra.mangalsarthi.i18n.exportPlanHelp
 import com.utkarshkabra.mangalsarthi.share.Messages
+import com.utkarshkabra.mangalsarthi.share.PlanExport
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.CareMenu
@@ -390,6 +394,12 @@ private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, o
                 text = { Column { Text(s.pdfDownload, fontWeight = FontWeight.SemiBold); Text(s.pdfDownloadHelp, style = MaterialTheme.typography.bodySmall) } },
                 leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
                 onClick = { menu = false; onPdf() },
+            )
+            // The whole plan as one file, also for a live plan (whose share-file option is hidden).
+            if (canEdit) DropdownMenuItem(
+                text = { Column { Text(s.exportPlan, fontWeight = FontWeight.SemiBold); Text(s.exportPlanHelp, style = MaterialTheme.typography.bodySmall) } },
+                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
+                onClick = { menu = false; PlanExport.share(context, o, s.exportPlan) },
             )
         }
     }
