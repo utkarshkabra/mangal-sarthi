@@ -44,7 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.compose.runtime.collectAsState
+import com.utkarshkabra.mangalsarthi.data.ChartImport
+import com.utkarshkabra.mangalsarthi.data.Charts
 import com.utkarshkabra.mangalsarthi.data.PlanFile
+import com.utkarshkabra.mangalsarthi.data.Yatris
+import com.utkarshkabra.mangalsarthi.share.ChartReader
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Xlsx
@@ -86,6 +90,8 @@ fun YatraPackScreen(nav: NavController, occId: String) {
     var work by remember { mutableStateOf(true) }
     var contacts by remember { mutableStateOf(true) }
     var yatris by remember { mutableStateOf(true) }
+    var latest by remember(plan) { mutableStateOf(plan?.latest ?: false) }
+    var removeOld by remember(plan) { mutableStateOf(false) }
 
     // A plan file tapped outside the app arrives here already read; show it straight away.
     LaunchedEffect(Unit) {
@@ -106,14 +112,30 @@ fun YatraPackScreen(nav: NavController, occId: String) {
         busy = true
         error = null
         scope.launch {
+            var chart = false
             val read = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    if (PlanFile.looksLikePlan(bytes.copyOf(minOf(bytes.size, 64)))) PlanFile.read(String(bytes, Charsets.UTF_8))
-                    else PlanFile.Plan("", "", YatraPack.read(Xlsx.read(bytes.inputStream())), emptyList())
+                    when {
+                        PlanFile.looksLikePlan(bytes.copyOf(minOf(bytes.size, 64))) -> PlanFile.read(String(bytes, Charsets.UTF_8))
+                        ChartReader.isPdf(bytes) -> { chart = true; null }
+                        else -> {
+                            val sheets = Xlsx.read(bytes.inputStream())
+                            val pack = YatraPack.read(sheets)
+                            // The yatra Excel with train charts, not a pack: read it on the chart screen.
+                            if (pack.isEmpty && Charts.fromCells(sheets).isNotEmpty()) { chart = true; null }
+                            else PlanFile.Plan("", "", pack, emptyList())
+                        }
+                    }
                 }.getOrNull()
             }
             busy = false
+            if (chart && o != null) {
+                ChartReader.pending.value = listOf(uri)
+                nav.popBackStack()
+                nav.navigate(Routes.charts(o.id))
+                return@launch
+            }
             fileName = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
             plan = null
             when {
@@ -143,7 +165,16 @@ fun YatraPackScreen(nav: NavController, occId: String) {
                     val w = work && p.work.isNotEmpty()
                     val c = contacts && p.contacts.isNotEmpty()
                     val a = if (r || ri || w || c) YatraPack.apply(target, p, r, ri, w, c) else null
-                    val ny = if (yatris && pl.yatris.isNotEmpty()) PlanFile.addYatris(target, pl.yatris) else 0
+                    val ny = if (yatris && pl.yatris.isNotEmpty()) {
+                        // Seats point at the plan's rides (made just above, or new ones for trains it lacks).
+                        val incoming = ChartImport.withRides(target, pl.yatris)
+                        val now = Repo.get(target)
+                        if (now == null) 0 else {
+                            val m = Yatris.match(now, incoming)
+                            val remove = if (pl.complete && removeOld) Yatris.notOnList(now, m).map { it.id }.toSet() else emptySet()
+                            Yatris.merge(target, incoming, m.map { it.guestId }, latest, remove).added
+                        }
+                    } else 0
                     val msg = listOfNotNull(
                         a?.let { s.packDone(it.rooms, it.rides, it.tasks, it.contacts) },
                         if (pl.yatris.isNotEmpty() && yatris) s.planYatrisAdded(ny) else null,
@@ -206,6 +237,11 @@ fun YatraPackScreen(nav: NavController, occId: String) {
                     s.yatris, s.planYatrisLine(pl.yatris.size, pl.yatris.sumOf { it.count }),
                     pl.yatris.map { it.from }.filter { it.isNotBlank() }.distinct().joinToString(" · "), yatris,
                 ) { yatris = it }
+                if (o != null && yatris && pl.yatris.isNotEmpty()) {
+                    val incoming = remember(pl, o) { ChartImport.resolveExisting(o, pl.yatris) }
+                    val matches = remember(incoming, o) { Yatris.match(o, incoming) }
+                    YatriChangesCard(o, incoming, matches, latest, { latest = it }, pl.complete, removeOld, { removeOld = it })
+                }
                 if (p.skipped.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(s.packSkipped(p.skipped.size), fontWeight = FontWeight.SemiBold)

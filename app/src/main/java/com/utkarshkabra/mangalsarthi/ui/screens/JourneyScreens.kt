@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.Train
@@ -199,6 +200,28 @@ fun RideScreen(nav: NavController, occId: String, eventId: String) {
                             leadingIcon = { Icon(Icons.Default.Restaurant, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             shape = RoundedCornerShape(12.dp),
                         )
+                    }
+                }
+            }
+            // Who sits where on this train or bus.
+            item(key = "coaches") {
+                val tickets = o.guests.mapNotNull { it.ticket(e.id) }
+                Card(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { nav.navigate(Routes.coaches(o.id, e.id)) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Groups, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.coachList, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (tickets.isEmpty()) s.noTicketsYet else s.onRideLine(tickets.count { it.onRide }, tickets.count { it.seated }),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     }
                 }
             }
