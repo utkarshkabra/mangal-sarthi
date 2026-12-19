@@ -43,6 +43,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,9 +175,17 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     val s = S
     var query by rememberSaveable { mutableStateOf("") }
     var noRoomOnly by rememberSaveable { mutableStateOf(false) }
+    var group by rememberSaveable { mutableStateOf("") }
+    var groupMenu by remember { mutableStateOf(false) }
     val waiting = o.waitingGuests()
-    val base = if (noRoomOnly) waiting else o.guests
-    val list = base.filter { Stays.matches(it, query) || (query.isNotBlank() && it.from.contains(query.trim(), ignoreCase = true)) }
+    val groups = o.guests.map { it.through }.filter { it.isNotBlank() }.distinct().sorted()
+    val base = (if (noRoomOnly) waiting else o.guests).filter { group.isBlank() || it.through == group }
+    val q = query.trim()
+    val list = base.filter {
+        Stays.matches(it, query) || (q.isNotBlank() && (it.from.contains(q, ignoreCase = true) || it.through.contains(q, ignoreCase = true) || (it.no > 0 && it.no.toString() == q.removePrefix("#"))))
+    }.sortedWith(compareBy({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.nameEn.ifBlank { it.name } }))
+    // Short names for rides: "12779" rather than the whole name.
+    val rideNames = Journeys.of(o).associate { e -> e.id to (e.journey?.number?.ifBlank { null } ?: e.name) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -184,6 +197,36 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !noRoomOnly, onClick = { noRoomOnly = false }, label = { Text(s.allYatrisChip(o.guests.sumOf { it.count })) })
                 FilterChip(selected = noRoomOnly, onClick = { noRoomOnly = true }, label = { Text(s.noRoomChip(waiting.sumOf { it.count })) })
+                if (groups.isNotEmpty()) Box {
+                    FilterChip(
+                        selected = group.isNotBlank(),
+                        onClick = { groupMenu = true },
+                        label = { Text(group.ifBlank { s.allGroups }, maxLines = 1) },
+                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+                    )
+                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                        DropdownMenuItem(text = { Text(s.allGroups) }, onClick = { group = ""; groupMenu = false })
+                        groups.forEach { g ->
+                            DropdownMenuItem(text = { Text(g + " · " + o.guests.count { it.through == g }) }, onClick = { group = g; groupMenu = false })
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "lists") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canEdit) AssistChip(
+                    onClick = { nav.navigate(Routes.charts(o.id)) },
+                    label = { Text(s.chartsFill) },
+                    leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
+                    shape = RoundedCornerShape(12.dp),
+                )
+                if (canEdit || o.guests.any { it.kurta.isNotBlank() }) AssistChip(
+                    onClick = { nav.navigate(Routes.kurta(o.id)) },
+                    label = { Text(s.kurtaListTitle + " · " + o.guests.count { it.kurta.isNotBlank() }) },
+                    leadingIcon = { Icon(Icons.Default.Checkroom, contentDescription = null) },
+                    shape = RoundedCornerShape(12.dp),
+                )
             }
         }
         if (canEdit && o.guests.isNotEmpty()) item(key = "manage") {
@@ -205,22 +248,26 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             val where = o.room(g.roomId)
             val roomText = where?.let { (st, r) -> st.name + " · " + s.roomLabel(r.name, Stays.isNumberLike(r.name)) } ?: s.noRoomYet
             Card(
-                Modifier.fillMaxWidth().clickable {
-                    if (where != null) nav.navigate(Routes.room(o.id, where.first.id, where.second.id))
-                    else nav.navigate(Routes.guests(o.id, "wait"))
-                },
+                Modifier.fillMaxWidth().clickable { nav.navigate(Routes.yatri(o.id, g.id)) },
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            (if (g.no > 0) s.memberNo(g.no) + "  " else "") + g.name,
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                         val extra = listOfNotNull(
+                            g.gender.ifBlank { null }?.plus(if (g.age > 0) "${g.age}" else ""),
+                            g.through.ifBlank { null },
                             g.from.ifBlank { null },
                             if (g.count > 1) s.peopleN(g.count) else null,
                             g.phone.ifBlank { null },
                         ).joinToString(" · ")
                         if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val seats = g.tickets.mapNotNull { t -> rideNames[t.rideId]?.let { it + ": " + s.ticketText(t) } }
+                        if (seats.isNotEmpty()) Text("🚆 " + seats.joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "🏨 $roomText",
                             style = MaterialTheme.typography.bodySmall,
