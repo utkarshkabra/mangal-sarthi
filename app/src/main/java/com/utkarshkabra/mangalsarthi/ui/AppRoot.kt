@@ -52,6 +52,10 @@ import com.utkarshkabra.mangalsarthi.ui.screens.RideScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.YatraPackScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PlanFileChooser
 import com.utkarshkabra.mangalsarthi.ui.screens.YatraScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.ChartImportScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.CoachScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.KurtaScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.YatriScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PlaceScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.RoomScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.CopyOccasionScreen
@@ -96,6 +100,13 @@ object Routes {
     fun yatraPack(occ: String) = "yatraPack/$occ"
     /** The yatra's home: route, places, yatris, work by stage. */
     fun yatra(occ: String) = "yatra/$occ"
+    /** Upload train charts (PDF, Excel) and the kurta list. */
+    fun charts(occ: String) = "charts/$occ"
+    /** One yatri: seats, room, kurta. */
+    fun yatri(occ: String, guest: String) = "yatri/$occ/$guest"
+    /** A ride's coach list. */
+    fun coaches(occ: String, ev: String) = "coaches/$occ/$ev"
+    fun kurta(occ: String) = "kurta/$occ"
 }
 
 @Composable
@@ -237,6 +248,10 @@ private fun MainNav() {
         composable("rideEdit/{occ}/{ev}") { RideEditScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "-") }
         composable("yatraPack/{occ}") { YatraPackScreen(nav, it.arguments?.getString("occ") ?: "") }
         composable("yatra/{occ}") { YatraScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("charts/{occ}") { ChartImportScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("yatri/{occ}/{guest}") { YatriScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("guest") ?: "") }
+        composable("coaches/{occ}/{ev}") { CoachScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
+        composable("kurta/{occ}") { KurtaScreen(nav, it.arguments?.getString("occ") ?: "") }
     }
 }
 
