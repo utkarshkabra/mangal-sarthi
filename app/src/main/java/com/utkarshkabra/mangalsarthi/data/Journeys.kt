@@ -13,6 +13,8 @@ data class Journey(
     /** Train number (12779) or the bus's name or number. */
     @SerialName("no") val number: String = "",
     @SerialName("st") val stops: List<Stop> = emptyList(),
+    /** Coach leader of each coach: coach ("S5") to the yatri's (guest's) id. */
+    @SerialName("cl") val leaders: Map<String, String> = emptyMap(),
 ) {
     companion object {
         const val TRAIN = "t"

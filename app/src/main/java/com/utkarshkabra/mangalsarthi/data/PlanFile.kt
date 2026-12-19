@@ -32,7 +32,7 @@ object PlanFile {
     class FStop(val name: String = "", val arrive: String = "", val depart: String = "", val food: String = "")
 
     @Serializable
-    class FRide(val name: String = "", val mode: String = "train", val date: String = "", val stops: List<FStop> = emptyList())
+    class FRide(val name: String = "", val mode: String = "train", val date: String = "", val stops: List<FStop> = emptyList(), val number: String = "")
 
     @Serializable
     class FTask(
@@ -43,8 +43,19 @@ object PlanFile {
     @Serializable
     class FContact(val group: String = "", val role: String = "", val name: String = "", val phone: String = "")
 
+    /** A seat: [ride] is the train number ("12779") or the ride's name. [status] as in [Ticket]. */
     @Serializable
-    class FYatri(val name: String = "", val nameEn: String = "", val phone: String = "", val count: Int = 1, val from: String = "")
+    class FTicket(
+        val ride: String = "", val coach: String = "", val berth: String = "", val type: String = "",
+        val status: String = "", val note: String = "", val self: Boolean = false, val pnr: String = "",
+    )
+
+    @Serializable
+    class FYatri(
+        val name: String = "", val nameEn: String = "", val phone: String = "", val count: Int = 1, val from: String = "",
+        val no: Int = 0, val gender: String = "", val age: Int = 0, val through: String = "",
+        val kurta: String = "", val tags: List<String> = emptyList(), val tickets: List<FTicket> = emptyList(),
+    )
 
     @Serializable
     class Doc(
@@ -57,10 +68,17 @@ object PlanFile {
         val work: List<FTask> = emptyList(),
         val contacts: List<FContact> = emptyList(),
         val yatris: List<FYatri> = emptyList(),
+        /** The yatris' names, numbers and seats are the latest word: they replace what the app has. */
+        val latest: Boolean = false,
+        /** The yatri list is complete: yatris not on it may be removed (the person chooses). */
+        val complete: Boolean = false,
     )
 
     /** What a plan file holds, ready to add: the same parts as an Excel pack, plus the yatris. */
-    class Plan(val name: String, val kind: String, val pack: YatraPack.Pack, val yatris: List<Guest>) {
+    class Plan(
+        val name: String, val kind: String, val pack: YatraPack.Pack, val yatris: List<Guest>,
+        val latest: Boolean = false, val complete: Boolean = false,
+    ) {
         val isEmpty: Boolean get() = pack.isEmpty && yatris.isEmpty()
     }
 
@@ -86,7 +104,7 @@ object PlanFile {
             val stops = r.stops.filter { it.name.isNotBlank() }.map {
                 Stop(Ids.new(), it.name.trim(), arrive = Journeys.time(it.arrive), depart = Journeys.time(it.depart), food = it.food.trim())
             }
-            YatraPack.Ride(r.name.trim(), mode, ListImport.date(r.date), Journeys.withDays(stops))
+            YatraPack.Ride(r.name.trim().ifBlank { r.number }, mode, ListImport.date(r.date), Journeys.withDays(stops))
         }
         val work = doc.work.filter { it.task.isNotBlank() }.map {
             YatraPack.WorkRow(it.stage.trim(), it.task.trim(), it.remark, it.incharge, it.phone, ListImport.date(it.date), it.time, it.status)
@@ -97,15 +115,26 @@ object PlanFile {
         val yatris = doc.yatris.filter { it.name.isNotBlank() }.map { y ->
             val phone = ListImport.normalizePhone(y.phone)
             val p = HindiNames.newPerson(y.name, phone)
+            val hanuman = y.name.contains("Hanuman", ignoreCase = true)
             Guest(
-                Ids.new(), p.name,
+                Ids.new(), if (hanuman) "जय श्री हनुमान" else p.name,
                 nameEn = y.nameEn.trim().ifBlank { p.nameEn },
                 phone = phone,
                 count = y.count.coerceIn(1, 50),
                 from = y.from.trim(),
+                no = y.no,
+                gender = y.gender.trim().uppercase().take(1),
+                age = y.age,
+                through = y.through.trim(),
+                kurta = y.kurta.trim(),
+                tags = y.tags,
+                // Each seat points at its ride by number or name until the rides are in the plan.
+                tickets = y.tickets.filter { it.ride.isNotBlank() }.map {
+                    Ticket(ChartImport.NEW_RIDE + it.ride.trim(), it.coach, it.berth, it.type, it.status, it.note, it.self, it.pnr)
+                },
             )
         }
-        return Plan(doc.name.trim(), doc.kind.trim(), YatraPack.Pack(rooms, rides, work, contacts, skipped), yatris)
+        return Plan(doc.name.trim(), doc.kind.trim(), YatraPack.Pack(rooms, rides, work, contacts, skipped), yatris, doc.latest, doc.complete)
     }
 
     private fun norm(s: String) = s.trim().lowercase().replace(Regex("""\s+"""), " ")

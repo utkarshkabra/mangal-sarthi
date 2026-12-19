@@ -217,7 +217,64 @@ data class Guest(
     /** Ticked by the in-charge when they have reached. */
     @SerialName("ok") val arrived: Boolean = false,
     @SerialName("u") val updatedAt: Long = 0,
-)
+    /** The yatri's number on the organisers' master list (S N): the same number on every chart. */
+    @SerialName("sn") val no: Int = 0,
+    /** "M" or "F". */
+    @SerialName("gd") val gender: String = "",
+    @SerialName("ag") val age: Int = 0,
+    /** Who brought this yatri in: the group head written on the lists ("R BALDI", "RINKU G"). */
+    @SerialName("th") val through: String = "",
+    /** Their seat (or waiting status) on each train or bus. */
+    @SerialName("tk") val tickets: List<Ticket> = emptyList(),
+    /** Kurta: "" not on the kurta list, [Ticket.KURTA_NO_SIZE] on it with no size yet, else the size. */
+    @SerialName("ku") val kurta: String = "",
+    @SerialName("kg") val kurtaGiven: Boolean = false,
+    /** Short marks from the organisers' lists (OM, UJ). */
+    @SerialName("tg") val tags: List<String> = emptyList(),
+) {
+    fun ticket(rideId: String): Ticket? = tickets.firstOrNull { it.rideId == rideId }
+}
+
+/** A yatri's place on one train or bus (a ride: an event with a journey). */
+@Serializable
+data class Ticket(
+    @SerialName("e") val rideId: String,
+    @SerialName("c") val coach: String = "",
+    @SerialName("b") val berth: String = "",
+    /** LO, MD, UP, SL or SU. */
+    @SerialName("t") val type: String = "",
+    /** [SEAT] (coach and berth), [RAC], [WL], [CNF], [NA], [OWN], [BUS] or [NO]. */
+    @SerialName("s") val status: String = SEAT,
+    /** The RAC or waiting number, or where they join ([OWN]). */
+    @SerialName("x") val note: String = "",
+    /** They booked this ticket themselves. */
+    @SerialName("self") val self: Boolean = false,
+    @SerialName("p") val pnr: String = "",
+) {
+    companion object {
+        const val SEAT = ""
+        const val RAC = "RAC"
+        const val WL = "WL"
+        /** Confirmed, but the coach and berth are not known yet. */
+        const val CNF = "CNF"
+        /** Travelling on this train, seat details not in yet. */
+        const val NA = "NA"
+        /** Not on this ride: joins on the way or comes on their own ([note] says where). */
+        const val OWN = "OWN"
+        /** Goes by the group's bus instead of this train. */
+        const val BUS = "BUS"
+        /** Not travelling with the group on this ride. */
+        const val NO = "NO"
+        const val KURTA_NO_SIZE = "?"
+        val TYPES = listOf("LO", "MD", "UP", "SL", "SU")
+    }
+
+    /** Has a coach and berth. */
+    val seated: Boolean get() = status == SEAT && coach.isNotBlank()
+
+    /** Travels on this ride with the group (seat or not). */
+    val onRide: Boolean get() = status !in setOf(OWN, BUS, NO)
+}
 
 @Serializable
 data class Vendor(
