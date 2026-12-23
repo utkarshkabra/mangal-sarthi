@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK and Play bundle
 
 on:
   push:
@@ -39,7 +39,7 @@ jobs:
             echo "::warning::No signing key secret found. This APK is signed with a throwaway debug key and cannot update an installed app."
           fi
 
-      - name: Build release APK
+      - name: Build the GitHub APK and the Play bundle
         env:
           MS_KEYSTORE_PASSWORD: ${{ secrets.MS_KEYSTORE_PASSWORD }}
           MS_KEY_ALIAS: ${{ secrets.MS_KEY_ALIAS }}
@@ -47,7 +47,7 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle --no-daemon --stacktrace assembleGithubRelease bundlePlayRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Show errors
         if: failure()
@@ -68,20 +68,28 @@ jobs:
           git add . && git commit -q -m "Build log for run ${{ github.run_number }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:build-logs
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk mangal-sarthi.apk
+      - name: Rename APK and bundle
+        run: |
+          cp app/build/outputs/apk/github/release/app-github-release.apk mangal-sarthi.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab mangal-sarthi-play.aab
 
       - uses: actions/upload-artifact@v4
         with:
           name: mangal-sarthi-apk
           path: mangal-sarthi.apk
 
+      # The Play Store version: upload this .aab in Play Console (Testing or Production, Create new release).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangal-sarthi-play-aab
+          path: mangal-sarthi-play.aab
+
       - name: Publish release
         if: contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.1.${{ github.run_number }}" mangal-sarthi.apk \
+          gh release create "v0.1.${{ github.run_number }}" mangal-sarthi.apk mangal-sarthi-play.aab \
             --title "Mangal Sarthi 0.1.${{ github.run_number }}" \
-            --notes "Download mangal-sarthi.apk below and open it on your Android phone to install or update." \
+            --notes "Phones: download mangal-sarthi.apk below and open it on your Android phone to install or update. Play Console only: mangal-sarthi-play.aab is the Google Play version (it cannot be installed on a phone directly)." \
             --latest
