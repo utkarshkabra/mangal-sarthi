@@ -1,5 +1,7 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.TextButton
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -52,6 +54,7 @@ import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.S
+import com.utkarshkabra.mangalsarthi.i18n.privacyPolicy
 import com.utkarshkabra.mangalsarthi.i18n.appColour
 import com.utkarshkabra.mangalsarthi.i18n.quietNight
 import com.utkarshkabra.mangalsarthi.i18n.quietNightHelp
@@ -192,6 +195,14 @@ fun SettingsScreen(nav: NavController) {
             Text(s.developedBy)
             Text(s.version(BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
             Text(s.privacyNote, style = MaterialTheme.typography.bodySmall)
+            // Google Play asks that the privacy policy can be opened from inside the app too.
+            TextButton(onClick = {
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (_: Exception) { }
+            }, contentPadding = PaddingValues(0.dp)) { Text(s.privacyPolicy) }
             // The Play version gets its updates from the Play Store, so it has no update button.
             if (BuildConfig.SELF_UPDATE) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = {
@@ -223,6 +234,8 @@ private fun SetupStep(num: String, label: String, ok: Boolean, onFix: () -> Unit
         }
     }
 }
+
+private const val PRIVACY_URL = "https://utkarshkabra.github.io/mangal-sarthi/privacy.html"
 
 private fun openAppSettings(context: android.content.Context) {
     try {
