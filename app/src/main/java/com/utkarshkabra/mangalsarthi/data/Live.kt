@@ -191,6 +191,41 @@ object Live {
         forget(occId)
     }
 
+    /** True when this phone made the occasion live, so it may remove it from the server for everyone. */
+    fun isOwner(occId: String): Boolean = _links.value[occId]?.owner == true
+
+    /**
+     * The owner takes the live copy off the server for everyone: every item, every member's status,
+     * the link secrets and the member list. Each member keeps the copy already on their phone; it just
+     * stops updating. Stops following at once on this phone; the deleting goes on in the background.
+     * Anything it cannot delete (no internet) stays on the server, still locked and unreadable.
+     */
+    fun removeFromServer(occId: String) {
+        val d = db ?: return
+        if (!isOwner(occId)) return
+        forget(occId)
+        scope.launch {
+            runCatching {
+                val uid = online { signIn() }
+                val ref = d.collection(OCC).document(occId)
+                // Items first, while this phone is still an editor member (the rules check that).
+                val items = online { ref.collection(ITEMS).get().await() }.documents
+                items.chunked(400).forEach { part ->
+                    val batch = d.batch()
+                    part.forEach { batch.delete(it.reference) }
+                    online { batch.commit().await() }
+                }
+                val statuses = runCatching { online { ref.collection(STATUS).get().await() }.documents }.getOrDefault(emptyList())
+                statuses.forEach { doc -> runCatching { online { doc.reference.delete().await() } } }
+                runCatching { online { ref.collection(KEYS).document("k").delete().await() } }
+                val members = online { ref.collection(MEMBERS).get().await() }.documents
+                members.filter { it.id != uid }.forEach { doc -> runCatching { online { doc.reference.delete().await() } } }
+                runCatching { online { ref.collection(MEMBERS).document(uid).delete().await() } }
+                online { ref.delete().await() }
+            }
+        }
+    }
+
     // ---------- Each member's own status: seen, ticks, duty status ----------
 
     private val _seenVersion = MutableStateFlow(0)

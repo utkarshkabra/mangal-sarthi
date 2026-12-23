@@ -90,6 +90,8 @@ import com.utkarshkabra.mangalsarthi.i18n.notJoined
 import com.utkarshkabra.mangalsarthi.i18n.notSeenYet
 import com.utkarshkabra.mangalsarthi.i18n.removeBlocked
 import com.utkarshkabra.mangalsarthi.i18n.removeFromPhone
+import com.utkarshkabra.mangalsarthi.i18n.removeFromServer
+import com.utkarshkabra.mangalsarthi.i18n.removeFromServerHelp
 import com.utkarshkabra.mangalsarthi.i18n.reopenOccasion
 import com.utkarshkabra.mangalsarthi.i18n.restoreConfirm
 import com.utkarshkabra.mangalsarthi.i18n.restoreHelp
@@ -337,6 +339,9 @@ private fun CareDialogs(nav: NavController, o: Occasion, dialog: CareDialog?, cl
         CareDialog.LEAVE -> {
             val canTell = !o.isOrganiser(profile.phone) && Phones.isValid(o.organizerPhone)
             var tell by remember { mutableStateOf(canTell) }
+            // The phone that made the plan live may also take it off the server for everyone.
+            val owner = Live.isOwner(o.id)
+            var offServer by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = close,
                 title = { Text(s.leaveConfirmTitle(o.name)) },
@@ -347,6 +352,13 @@ private fun CareDialogs(nav: NavController, o: Occasion, dialog: CareDialog?, cl
                             Checkbox(tell, { tell = it })
                             Text(s.tellOrganiser)
                         }
+                        if (owner) Row(Modifier.fillMaxWidth().clickable { offServer = !offServer }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(offServer, { offServer = it })
+                            Column {
+                                Text(s.removeFromServer)
+                                Text(s.removeFromServerHelp, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 },
                 confirmButton = {
@@ -356,6 +368,7 @@ private fun CareDialogs(nav: NavController, o: Occasion, dialog: CareDialog?, cl
                         val organiserPhone = o.organizerPhone
                         val message = s.leftMessage(profile.name, o.name)
                         nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } }
+                        if (owner && offServer) Live.removeFromServer(id)
                         Repo.delete(id)
                         if (tell) WhatsApp.chat(context, organiserPhone, message)
                     }) { Text(if (o.isOrganiser(profile.phone)) s.removeFromPhone else s.leaveOccasion, color = MaterialTheme.colorScheme.error) }

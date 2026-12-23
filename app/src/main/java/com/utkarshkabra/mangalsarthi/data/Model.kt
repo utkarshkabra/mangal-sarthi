@@ -231,8 +231,15 @@ data class Guest(
     @SerialName("kg") val kurtaGiven: Boolean = false,
     /** Short marks from the organisers' lists (OM, UJ). */
     @SerialName("tg") val tags: List<String> = emptyList(),
+    /** Only the LAST 4 digits of the yatri's Aadhaar, to match their ID card. The full number is never kept. */
+    @SerialName("a4") val aadhaar4: String = "",
 ) {
     fun ticket(rideId: String): Ticket? = tickets.firstOrNull { it.rideId == rideId }
+
+    companion object {
+        /** Keeps only the last 4 digits of whatever was typed or pasted (a full Aadhaar number too). */
+        fun aadhaarLast4(text: String): String = text.filter(Char::isDigit).takeLast(4)
+    }
 }
 
 /** A yatri's place on one train or bus (a ride: an event with a journey). */
