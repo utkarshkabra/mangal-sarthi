@@ -43,6 +43,8 @@ service cloud.firestore {
       match /status/{uid} {
         allow read: if isEditor(id) || (signedIn() && uid == request.auth.uid);
         allow write: if isMember(id) && uid == request.auth.uid;
+        // The owner may delete everyone's status when taking the plan off the server.
+        allow delete: if isOwner(id);
       }
 
       // Events, duties, people and vendors (locked).

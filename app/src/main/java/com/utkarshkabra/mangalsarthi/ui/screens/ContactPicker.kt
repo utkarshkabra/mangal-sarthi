@@ -1,6 +1,7 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
 import android.Manifest
+import com.utkarshkabra.mangalsarthi.BuildConfig
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -112,11 +113,15 @@ fun rememberSystemContactPicker(onPicked: (PhoneContact) -> Unit): () -> Unit {
     return { launcher.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
 }
 
-/** Asks for READ_CONTACTS. Returns the function that shows Android's permission prompt. */
+/**
+ * Asks for READ_CONTACTS. Returns the function that shows Android's permission prompt.
+ * The Play version has no contacts permission: it answers "no" straight away, so callers fall back
+ * to Android's own picker (one contact at a time).
+ */
 @Composable
 fun rememberContactsPermission(onResult: (Boolean) -> Unit): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onResult)
-    return { launcher.launch(Manifest.permission.READ_CONTACTS) }
+    return { if (BuildConfig.BULK_CONTACTS) launcher.launch(Manifest.permission.READ_CONTACTS) else onResult(false) }
 }
 
 /**
