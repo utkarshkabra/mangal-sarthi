@@ -66,6 +66,27 @@ android {
         }
     }
 
+    // Two versions from the same code:
+    //  - github: the APK on GitHub releases. Updates itself from GitHub, can tick many contacts at once,
+    //    and uses exact alarms without asking.
+    //  - play: the Google Play version (an AAB). Play does its updates, so it has no updater and no
+    //    install permission; contacts come one at a time through Android's own picker (no contacts
+    //    permission); exact alarms need the user's yes in Settings, else reminders come a little late.
+    // Same app id and signing key, so either one updates the other with all plans kept.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "BULK_CONTACTS", "true")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "BULK_CONTACTS", "false")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -159,3 +180,14 @@ val fetchFonts by tasks.registering {
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(fetchFonts) }
+
+// Older CI runs "assembleRelease" and picks up outputs/apk/release/app-release.apk. With two versions
+// that file no longer exists, so also put the GitHub version's APK there, and build the Play bundle
+// (outputs/bundle/playRelease/app-play-release.aab) in the same run.
+val copyGithubApk by tasks.registering(Copy::class) {
+    from(layout.buildDirectory.file("outputs/apk/github/release/app-github-release.apk"))
+    into(layout.buildDirectory.dir("outputs/apk/release"))
+    rename { "app-release.apk" }
+}
+tasks.matching { it.name == "assembleGithubRelease" }.configureEach { finalizedBy(copyGithubApk) }
+tasks.matching { it.name == "assembleRelease" }.configureEach { dependsOn("bundlePlayRelease") }

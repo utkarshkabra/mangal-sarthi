@@ -1,5 +1,6 @@
 package com.utkarshkabra.mangalsarthi.ui.screens
 
+import com.utkarshkabra.mangalsarthi.BuildConfig
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
@@ -140,7 +141,14 @@ fun PeopleTab(
             // Wraps to a second line on narrow phones or with large text.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(
-                    onClick = { if (hasContactsPermission(context)) pickingMany = true else askContacts = true },
+                    onClick = {
+                        when {
+                            hasContactsPermission(context) -> pickingMany = true
+                            BuildConfig.BULK_CONTACTS -> askContacts = true
+                            // Play version: no contacts permission, Android's own picker one at a time.
+                            else -> pickOne()
+                        }
+                    },
                     label = { Text(s.addFromContacts) },
                     leadingIcon = { Icon(Icons.Default.Contacts, contentDescription = null) },
                 )
@@ -347,5 +355,7 @@ fun PersonDialog(o: Occasion, initial: Person, canEdit: Boolean, onDismiss: () -
     if (confirmDelete) ConfirmDelete(initial.name, onConfirm = { Repo.deletePerson(o.id, initial.id); onDismiss() }, onDismiss = { confirmDelete = false })
 }
 
+/** Whether the whole contacts list can be read (GitHub version, after the user allowed it). */
 fun hasContactsPermission(context: android.content.Context): Boolean =
-    context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    BuildConfig.BULK_CONTACTS &&
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED

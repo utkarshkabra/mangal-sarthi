@@ -192,7 +192,8 @@ fun SettingsScreen(nav: NavController) {
             Text(s.developedBy)
             Text(s.version(BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
             Text(s.privacyNote, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The Play version gets its updates from the Play Store, so it has no update button.
+            if (BuildConfig.SELF_UPDATE) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = {
                     scope.launch {
                         val rel = Updates.newerThanInstalled()

@@ -2,19 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Calendar/reminder style app: exact alarms are its core feature -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission
-        android:name="android.permission.SCHEDULE_EXACT_ALARM"
-        android:maxSdkVersion="32" />
+    <!-- Reminders on the minute. On Android 12+ the user allows it in Settings (step 2 of reminder setup);
+         without it reminders still come, a few minutes late. The GitHub version also has USE_EXACT_ALARM
+         (src/github/AndroidManifest.xml). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Only to tick many contacts at once when adding karyakartas. Read on the phone, never sent anywhere. -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- Checks GitHub for a newer version of the app, and live sync for plans the organiser makes live.
+    <!-- Live sync for plans the organiser makes live (and, in the GitHub version, the update check).
          Live plans are locked on the phone before they are sent; the key never leaves the members' phones. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Only to open Android's installer for a Mangal Sarthi update the app downloaded itself. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <package android:name="com.whatsapp" />
@@ -89,7 +84,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares only the plan files attached to WhatsApp messages, and a downloaded app update with the installer -->
+        <!-- Shares only the plan files and PDFs the user sends (and, in the GitHub version, a downloaded update with the installer) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.plans"

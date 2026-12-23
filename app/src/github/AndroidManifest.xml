@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extra permissions of the GitHub version only. The Play version has none of these. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Calendar/reminder style app: reminders on the minute without asking. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Only to tick many contacts at once when adding karyakartas. Read on the phone, never sent anywhere. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Only to open Android's installer for a Mangal Sarthi update the app downloaded itself from GitHub. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>
