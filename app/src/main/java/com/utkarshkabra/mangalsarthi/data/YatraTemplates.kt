@@ -36,7 +36,7 @@ object YatraTemplates {
             TEvent(
                 "तैयारी (रवाना से पहले)", "Preparation (before leaving)", day = -10,
                 duties = listOf(
-                    TDuty("यात्री सूची (मोबाइल व आधार)", "Yatri list (mobile and Aadhaar)", dayTo = -3),
+                    TDuty("यात्री सूची (मोबाइल, आधार के अंतिम 4 अंक)", "Yatri list (mobile, last 4 of Aadhaar)", dayTo = -3),
                     TDuty("टिकट चार्ट (कोच अनुसार)", "Ticket chart (coach-wise)", dayTo = -3,
                         items = listOf("जाने के टिकट", "वापसी के टिकट", "कोच लीडर तय करना")),
                     TDuty("भोजन मेन्यू तय करना", "Decide the food menu", dayTo = -5),

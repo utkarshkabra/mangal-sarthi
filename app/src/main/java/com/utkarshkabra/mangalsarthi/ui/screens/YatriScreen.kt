@@ -106,6 +106,7 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                     if (who.isNotEmpty()) Text(who.joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
                     if (g.through.isNotBlank()) Text(s.throughLabel + ": " + g.through, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     if (g.tags.isNotEmpty()) Text(g.tags.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    if (g.aadhaar4.isNotBlank()) Text(s.aadhaarShown(g.aadhaar4), style = MaterialTheme.typography.bodyMedium)
                     if (g.phone.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Phones.pretty(g.phone), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         IconButton(onClick = { WhatsApp.call(context, g.phone) }) { Icon(Icons.Default.Call, contentDescription = s.call) }
@@ -216,6 +217,7 @@ private fun YatriDialog(g: Guest, onDone: (Guest?) -> Unit) {
     var gender by remember { mutableStateOf(g.gender) }
     var age by remember { mutableStateOf(if (g.age > 0) g.age.toString() else "") }
     var through by remember { mutableStateOf(g.through) }
+    var aadhaar by remember { mutableStateOf(g.aadhaar4) }
     AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(s.editYatri) },
@@ -233,6 +235,13 @@ private fun YatriDialog(g: Guest, onDone: (Guest?) -> Unit) {
                 OutlinedTextField(age, { age = it.filter(Char::isDigit).take(3) }, label = { Text(s.ageLabel) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(through, { through = it }, label = { Text(s.throughLabel) }, singleLine = true)
+                OutlinedTextField(
+                    aadhaar, { aadhaar = Guest.aadhaarLast4(it) },
+                    label = { Text(s.aadhaarLabel) },
+                    supportingText = { Text(s.aadhaarHelp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
             }
         },
         confirmButton = {
@@ -247,6 +256,7 @@ private fun YatriDialog(g: Guest, onDone: (Guest?) -> Unit) {
                     gender = gender,
                     age = age.toIntOrNull() ?: 0,
                     through = through.trim(),
+                    aadhaar4 = Guest.aadhaarLast4(aadhaar),
                 ))
             }) { Text(s.save) }
         },

@@ -140,3 +140,13 @@ fun Strings.kurtaSummary(n: Int, sized: Int, given: Int): String =
 val Strings.filterNoSize: String get() = pick("No size", "साइज़ बाकी", "साइज बाकी")
 val Strings.filterNotGiven: String get() = pick("Not given", "नहीं दिया", "दिला नाही")
 val Strings.shareKurtaList: String get() = pick("Send kurta list", "कुर्ता सूची भेजें", "कुर्ता यादी पाठवा")
+
+// ---------- Aadhaar: only the last 4 digits are kept ----------
+val Strings.aadhaarLabel: String get() = pick("Aadhaar: last 4 digits", "आधार: अंतिम 4 अंक", "आधार: शेवटचे 4 अंक")
+val Strings.aadhaarHelp: String
+    get() = pick(
+        "Only the last 4 digits are kept, to match the ID card. Never the full number.",
+        "ID से मिलाने के लिए सिर्फ़ अंतिम 4 अंक रखे जाते हैं, पूरा नंबर कभी नहीं।",
+        "ओळखपत्राशी जुळवण्यासाठी फक्त शेवटचे 4 अंक ठेवले जातात, पूर्ण नंबर कधीच नाही.",
+    )
+fun Strings.aadhaarShown(last4: String): String = pick("Aadhaar XXXX XXXX $last4", "आधार XXXX XXXX $last4", "आधार XXXX XXXX $last4")

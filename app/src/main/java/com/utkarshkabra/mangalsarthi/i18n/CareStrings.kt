@@ -122,3 +122,12 @@ fun Strings.restoreConfirm(date: String): String = pick(
     "$date च्या सुरुवातीचा प्लान परत आणायचा? तो सध्याच्या प्लानची जागा घेईल (लाइव प्लानमध्ये सर्वांसाठी).",
 )
 val Strings.restored: String get() = pick("The earlier plan is back", "पुराना प्लान वापस आ गया", "जुना प्लान परत आला")
+
+// ---------- The owner removes a live plan from the server ----------
+val Strings.removeFromServer: String get() = pick("Also remove it from the server for everyone", "सर्वर से भी सबके लिए हटाएँ", "सर्व्हरवरूनही सर्वांसाठी काढा")
+val Strings.removeFromServerHelp: String
+    get() = pick(
+        "Everyone keeps the copy on their phone; it just stops updating.",
+        "सबके फ़ोन में अपनी कॉपी रहेगी, बस अपडेट आने बंद हो जाएँगे।",
+        "सर्वांच्या फोनमध्ये प्रत राहील, फक्त अपडेट येणे बंद होईल.",
+    )
