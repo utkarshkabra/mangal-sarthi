@@ -1,0 +1,95 @@
+name: Export signing key for Google Play
+
+# Play App Signing with our EXISTING key, so phones that have the GitHub version can update to the
+# Play version (and back) without uninstalling, and keep all their plans.
+#
+# How it is used (once):
+#  1. Play Console > the app > Test and release > App integrity (or the first release) >
+#     "Change app signing key" > "Export and upload a key from Java keystore".
+#     Download Google's "encryption public key" (encryption_public_key.pem). It is a PUBLIC key: safe to commit.
+#  2. Put it in this repo as play/encryption_public_key.pem. That starts this workflow.
+#  3. Download the "play-signing-key" artifact from this run, unzip it once (GitHub zips artifacts),
+#     and upload the inner play-signing-key.zip on that same Play Console page.
+#
+# The zip holds our private key encrypted with Google's public key: only Google can open it.
+# It is kept as a run artifact for 1 day only, never committed.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["play/encryption_public_key.pem"]
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check inputs
+        env:
+          KS: ${{ secrets.MS_KEYSTORE_B64 }}
+        run: |
+          test -s play/encryption_public_key.pem || { echo "::error::play/encryption_public_key.pem is missing (download it from Play Console)"; exit 1; }
+          test -n "$KS" || { echo "::error::The MS_KEYSTORE_B64 secret is missing"; exit 1; }
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Get Google's key export tool (PEPK) and expect
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/pepk.jar" https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+          sudo apt-get install -y -qq expect > /dev/null
+
+      - name: Export the key, encrypted for Google
+        env:
+          SP: ${{ secrets.MS_KEYSTORE_PASSWORD }}
+          KP: ${{ secrets.MS_KEY_PASSWORD }}
+          KA: ${{ secrets.MS_KEY_ALIAS }}
+        run: |
+          set -o pipefail
+          # Secrets pasted into GitHub often carry a stray newline.
+          export STORE_PASS="$(printf %s "$SP" | tr -d '\r\n')"
+          export KEY_PASS="$(printf %s "$KP" | tr -d '\r\n')"
+          export KEY_ALIAS="$(printf %s "$KA" | tr -d '\r\n')"
+          export KS_FILE="$RUNNER_TEMP/release.jks"
+          export PEPK="$RUNNER_TEMP/pepk.jar"
+          cat > "$RUNNER_TEMP/pepk.exp" <<'EOF'
+          set timeout 180
+          spawn java -jar $env(PEPK) --keystore=$env(KS_FILE) --alias=$env(KEY_ALIAS) --output=play-signing-key.zip --include-cert --rsa-aes-encryption --encryption-key-path=play/encryption_public_key.pem
+          expect {
+            -re {(?i)password for store} { send -- "$env(STORE_PASS)\r"; exp_continue }
+            -re {(?i)password for key} { send -- "$env(KEY_PASS)\r"; exp_continue }
+            eof
+          }
+          catch wait result
+          exit [lindex $result 3]
+          EOF
+          expect "$RUNNER_TEMP/pepk.exp" 2>&1 | tee "$RUNNER_TEMP/key.log"
+          test -s play-signing-key.zip || { echo "::error::PEPK did not write play-signing-key.zip"; exit 1; }
+          echo "play-signing-key.zip: $(stat -c %s play-signing-key.zip) bytes"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-signing-key
+          path: play-signing-key.zip
+          retention-days: 1
+
+      - name: Save the log (no secrets) to the key-logs branch
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs" && cd "$RUNNER_TEMP/logs"
+          git init -q -b key-logs
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          cp "$RUNNER_TEMP/key.log" key.log 2>/dev/null || echo "no log" > key.log
+          echo "run ${{ github.run_number }} commit ${{ github.sha }} result ${{ job.status }}" > latest-run.txt
+          git add . && git commit -q -m "Key export log for run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:key-logs
+          rm -f "$RUNNER_TEMP/release.jks"
