@@ -1,0 +1,3 @@
+spawn java -jar /home/runner/work/_temp/pepk.jar --keystore=/home/runner/work/_temp/release.jks --alias=mangalsarthi --output=play-signing-key.zip --include-cert --rsa-aes-encryption --encryption-key-path=play/encryption_public_key.pem
+Enter password for store 'release.jks':
+Enter password for key 'mangalsarthi':
