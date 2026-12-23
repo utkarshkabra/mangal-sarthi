@@ -131,3 +131,6 @@ val Strings.removeFromServerHelp: String
         "सबके फ़ोन में अपनी कॉपी रहेगी, बस अपडेट आने बंद हो जाएँगे।",
         "सर्वांच्या फोनमध्ये प्रत राहील, फक्त अपडेट येणे बंद होईल.",
     )
+
+// ---------- Settings: link to the privacy policy page ----------
+val Strings.privacyPolicy: String get() = pick("Privacy policy", "गोपनीयता नीति", "गोपनीयता धोरण")
