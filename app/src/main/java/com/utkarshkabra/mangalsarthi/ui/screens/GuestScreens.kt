@@ -158,7 +158,7 @@ fun GuestsScreen(nav: NavController, occId: String, mode: String) {
         }
     }
     editingGuest?.let { g -> GuestDialog(o, g) { editingGuest = null } }
-    moving?.let { g -> MoveGuest(o, g) { moving = null } }
+    moving?.let { g -> MoveGuest(o, g, at = stopOf) { moving = null } }
     if (filling) AutoFillDialog(o, stopOf) { filling = false }
 }
 
@@ -177,6 +177,7 @@ fun AddGuestScreen(nav: NavController, occId: String, roomId: String) {
     val pickedPeople = remember { mutableStateListOf<String>() }
     val drafts = remember { mutableStateListOf<Guest>() }
     var query by remember { mutableStateOf("") }
+    var waitQuery by remember { mutableStateOf("") }
     val total = pickedWaiting.size + pickedPeople.size + drafts.size
     val guestPhones = remember(o.guests) { o.guests.map { it.phone }.filter { it.isNotBlank() }.toSet() }
 
@@ -212,8 +213,10 @@ fun AddGuestScreen(nav: NavController, occId: String, roomId: String) {
             }
             when (tab) {
                 0 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+                    if (waiting.isNotEmpty()) item { SearchPill(waitQuery, { waitQuery = it }, s.search, Modifier.padding(bottom = 8.dp)) }
                     if (waiting.isEmpty()) item { EmptyState(s.noneWaiting) }
-                    items(waiting, key = { it.id }) { g ->
+                    val q = waitQuery.trim()
+                    items(waiting.filter { Stays.matches(it, waitQuery) || (q.isNotBlank() && (it.from.contains(q, true) || it.through.contains(q, true) || (it.no > 0 && it.no.toString() == q.removePrefix("#")))) }, key = { it.id }) { g ->
                         PickRow(g.name, g.id, listOf(s.peopleN(g.count), g.from).filter { it.isNotBlank() }.joinToString(" · "), g.id in pickedWaiting) {
                             if (g.id in pickedWaiting) pickedWaiting.remove(g.id) else pickedWaiting.add(g.id)
                         }
@@ -223,9 +226,19 @@ fun AddGuestScreen(nav: NavController, occId: String, roomId: String) {
                     SearchPill(query, { query = it }, s.search, Modifier.padding(12.dp))
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(o.people.filter { HindiNames.matches(it, query) }.sortedBy { it.name }, key = { it.id }) { p ->
-                            val already = p.phone.isNotBlank() && p.phone in guestPhones
-                            PickRow(p.name, p.id, if (already) s.guestsTitle + " ✓" else Phones.pretty(p.phone), p.id in pickedPeople || already, enabled = !already) {
-                                if (p.id in pickedPeople) pickedPeople.remove(p.id) else pickedPeople.add(p.id)
+                            val asGuest = if (p.phone.isBlank()) null else o.guests.firstOrNull { it.phone == p.phone }
+                            if (asGuest != null && target != null) {
+                                // Already a yatri: pick them to give this room (another stop's room stays, the same stop's moves).
+                                val here = o.roomsOf(asGuest).any { it.second.id == toRoom }
+                                val where = stayLines(s, o, asGuest).joinToString(" · ").ifBlank { s.noRoomShort }
+                                PickRow(p.name, p.id, if (here) s.inThisRoom else where, here || asGuest.id in pickedWaiting, enabled = !here) {
+                                    if (asGuest.id in pickedWaiting) pickedWaiting.remove(asGuest.id) else pickedWaiting.add(asGuest.id)
+                                }
+                            } else {
+                                val already = asGuest != null
+                                PickRow(p.name, p.id, if (already) s.guestsTitle + " ✓" else Phones.pretty(p.phone), p.id in pickedPeople || already, enabled = !already) {
+                                    if (p.id in pickedPeople) pickedPeople.remove(p.id) else pickedPeople.add(p.id)
+                                }
                             }
                         }
                     }
