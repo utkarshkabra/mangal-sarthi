@@ -31,6 +31,7 @@ object Repo {
     private fun loadAll(): List<Occasion> =
         (dir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray())
             .mapNotNull { f -> runCatching { AppJson.decodeFromString(Occasion.serializer(), f.readText()) }.getOrNull() }
+            .map(Stays::sortRooms)
             .sortedByDescending { it.updatedAt }
 
     fun get(id: String): Occasion? = _occasions.value.firstOrNull { it.id == id }
@@ -65,8 +66,9 @@ object Repo {
         })
     }
 
-    /** Saves exactly as given (used for imports). */
-    fun write(o: Occasion) {
+    /** Saves as given (used for imports and live updates too); rooms are kept in number order. */
+    fun write(given: Occasion) {
+        val o = Stays.sortRooms(given)
         Snapshots.beforeSave(get(o.id))
         val f = File(dir, "${o.id}.json")
         val tmp = File(dir, "${o.id}.json.tmp")
