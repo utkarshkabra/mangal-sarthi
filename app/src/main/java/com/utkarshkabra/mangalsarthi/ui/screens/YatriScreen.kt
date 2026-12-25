@@ -77,6 +77,9 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
     val canEdit = o.canEdit(profile.phone)
     var editing by remember { mutableStateOf(false) }
     var seatFor by remember { mutableStateOf<Event?>(null) }
+    // A room for one leg of the yatra: the picker shows only that stop's hotels.
+    var roomFor by remember { mutableStateOf<com.utkarshkabra.mangalsarthi.data.Stay?>(null) }
+    var roomAnywhere by remember { mutableStateOf(false) }
     val rides = Journeys.of(o)
     val stays = o.roomsOf(g)
 
@@ -133,8 +136,8 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
             // ---- where they stay: every stop in travel order, and stops still without a room ----
             Text(if (hasStops(o)) s.staysTitle else s.roomTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
             val missing = missingStops(o, g)
-            if (stays.isEmpty() && missing.isEmpty()) Line(Icons.Default.Hotel, s.noRoomYet, s.roomsAndChanges, strong = false) {
-                nav.navigate(Routes.guests(o.id, "wait"))
+            if (stays.isEmpty() && missing.isEmpty()) Line(Icons.Default.Hotel, s.noRoomYet, if (canEdit) s.giveRoom else s.roomsAndChanges, strong = false) {
+                if (canEdit) roomAnywhere = true else nav.navigate(Routes.guests(o.id, "wait"))
             }
             stays.forEach { (st, r) ->
                 Line(
@@ -145,8 +148,8 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                 ) { nav.navigate(Routes.room(o.id, st.id, r.id)) }
             }
             missing.forEach { st ->
-                Line(Icons.Default.Hotel, stopTitle(s, st), s.noRoomAt(stopName(st)), strong = false) {
-                    nav.navigate(Routes.guests(o.id, "wait:" + st.id))
+                Line(Icons.Default.Hotel, stopTitle(s, st), if (canEdit) s.giveRoom else s.noRoomAt(stopName(st)), strong = false) {
+                    if (canEdit) roomFor = st else nav.navigate(Routes.guests(o.id, "wait:" + st.id))
                 }
             }
 
@@ -155,6 +158,8 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
             KurtaPicker(g, canEdit) { size, given -> Yatris.update(o.id, g.id) { it.copy(kurta = size, kurtaGiven = given) } }
         }
     }
+    roomFor?.let { st -> MoveGuest(o, g, at = st) { roomFor = null } }
+    if (roomAnywhere) MoveGuest(o, g) { roomAnywhere = false }
     if (editing) YatriDialog(g) { changed -> changed?.let { c -> Yatris.update(o.id, g.id) { c } }; editing = false }
     seatFor?.let { e -> TicketDialog(e, g.ticket(e.id)) { result, clear ->
         if (clear) Yatris.setTicket(o.id, g.id, e.id, null) else if (result != null) Yatris.setTicket(o.id, g.id, e.id, result)
