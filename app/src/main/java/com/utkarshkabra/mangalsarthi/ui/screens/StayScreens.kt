@@ -852,16 +852,18 @@ private fun SendEachDialog(o: Occasion, guests: List<Guest>, at: Stay, onDismiss
 // ---------- Choosing a room ----------
 
 @Composable
-private fun RoomPickerDialog(o: Occasion, current: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun RoomPickerDialog(o: Occasion, current: Set<String>, onDismiss: () -> Unit, onlyAt: Stay? = null, onPick: (String) -> Unit) {
     val s = S
-    val byStop = hasStops(o)
+    // Only the hotels of one stop when [onlyAt] is given (a room for that leg of the yatra).
+    val places = o.stops().flatten().filter { onlyAt == null || it.clashesWith(onlyAt) }
+    val byStop = hasStops(o) && onlyAt == null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.chooseRoom) },
+        title = { Text(if (onlyAt != null && hasStops(o)) s.chooseRoomAt(stopTitle(s, onlyAt)) else s.chooseRoom) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                o.stops().flatten().forEachIndexed { i, st ->
-                    val newStop = byStop && (i == 0 || o.stops().flatten()[i - 1].stopKey() != st.stopKey())
+                places.forEachIndexed { i, st ->
+                    val newStop = byStop && (i == 0 || places[i - 1].stopKey() != st.stopKey())
                     if (newStop) item(key = "p" + st.id) {
                         Text(stopTitle(s, st), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
                     }
@@ -874,7 +876,7 @@ private fun RoomPickerDialog(o: Occasion, current: Set<String>, onDismiss: () ->
                         }
                     }
                 }
-                if (o.stays.none { it.rooms.isNotEmpty() }) item { Text(s.noStaysForSlips) }
+                if (places.none { it.rooms.isNotEmpty() }) item { Text(s.noStaysForSlips) }
             }
         },
         confirmButton = {},
@@ -882,14 +884,17 @@ private fun RoomPickerDialog(o: Occasion, current: Set<String>, onDismiss: () ->
     )
 }
 
-/** Choose a room for a guest; if someone is already there, move in beside them or swap places with one of them. */
+/**
+ * Choose a room for a guest; if someone is already there, move in beside them or swap places with one of them.
+ * With [at], only rooms at that stop are offered.
+ */
 @Composable
 internal fun MoveGuest(o: Occasion, g: Guest, at: Stay? = null, onDone: () -> Unit) {
     val s = S
     var target by remember { mutableStateOf<String?>(null) }
     val t = target
     if (t == null) {
-        RoomPickerDialog(o, current = o.roomsOf(g).map { it.second.id }.toSet(), onDismiss = onDone) { picked ->
+        RoomPickerDialog(o, current = o.roomsOf(g).map { it.second.id }.toSet(), onDismiss = onDone, onlyAt = at) { picked ->
             // An empty room: moved there at that stop, or (another stop) the room is added to theirs.
             if (o.guestsIn(picked).isEmpty()) {
                 Stays.assign(o.id, listOf(g.id), picked)
