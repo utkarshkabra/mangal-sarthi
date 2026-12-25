@@ -78,7 +78,7 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
     var editing by remember { mutableStateOf(false) }
     var seatFor by remember { mutableStateOf<Event?>(null) }
     val rides = Journeys.of(o)
-    val where = o.room(g.roomId)
+    val stays = o.roomsOf(g)
 
     Scaffold(
         topBar = {
@@ -130,15 +130,24 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                 ) { if (canEdit) seatFor = e else nav.navigate(Routes.coaches(o.id, e.id)) }
             }
 
-            // ---- room ----
-            Text(s.roomTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-            Line(
-                Icons.Default.Hotel,
-                where?.let { (st, r) -> st.name } ?: s.noRoomYet,
-                where?.let { (_, r) -> s.roomLabel(r.name, Stays.isNumberLike(r.name)) } ?: s.roomsAndChanges,
-                strong = where != null,
-            ) {
-                if (where != null) nav.navigate(Routes.room(o.id, where.first.id, where.second.id)) else nav.navigate(Routes.guests(o.id, "wait"))
+            // ---- where they stay: every stop in travel order, and stops still without a room ----
+            Text(if (hasStops(o)) s.staysTitle else s.roomTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+            val missing = missingStops(o, g)
+            if (stays.isEmpty() && missing.isEmpty()) Line(Icons.Default.Hotel, s.noRoomYet, s.roomsAndChanges, strong = false) {
+                nav.navigate(Routes.guests(o.id, "wait"))
+            }
+            stays.forEach { (st, r) ->
+                Line(
+                    Icons.Default.Hotel,
+                    listOf(st.name, if (st.city.isNotBlank() || st.fromDate.isNotBlank()) stopTitle(s, st) else "").filter { it.isNotBlank() }.joinToString(" · "),
+                    s.roomLabel(r.name, Stays.isNumberLike(r.name)),
+                    strong = true,
+                ) { nav.navigate(Routes.room(o.id, st.id, r.id)) }
+            }
+            missing.forEach { st ->
+                Line(Icons.Default.Hotel, stopTitle(s, st), s.noRoomAt(stopName(st)), strong = false) {
+                    nav.navigate(Routes.guests(o.id, "wait:" + st.id))
+                }
             }
 
             // ---- kurta ----

@@ -95,19 +95,25 @@ fun GuestsScreen(nav: NavController, occId: String, mode: String) {
     val o = rememberOccasion(occId) ?: run { EmptyState(s.none); return }
     val profile by Prefs.profile.collectAsState()
     val canEdit = o.canEdit(profile.phone)
-    val waitingOnly = mode == "wait"
+    val waitingOnly = mode == "wait" || mode.startsWith("wait:")
+    // "wait:<place id>": without a room at that place's stop of the yatra.
+    val stopOf = if (mode.startsWith("wait:")) o.stay(mode.removePrefix("wait:")) else null
     var query by rememberSaveable { mutableStateOf("") }
     var editingGuest by remember { mutableStateOf<Guest?>(null) }
     var moving by remember { mutableStateOf<Guest?>(null) }
     var filling by remember { mutableStateOf(false) }
-    val base = if (waitingOnly) o.waitingGuests() else o.guests
-    val anySpace = o.stays.any { st -> st.rooms.any { it.capacity > o.headcount(it.id) } }
+    val base = when {
+        stopOf != null -> o.waitingFor(stopOf)
+        waitingOnly -> o.missingRoom()
+        else -> o.guests
+    }
+    val anySpace = (if (stopOf != null) o.stays.filter { it.clashesWith(stopOf) } else o.stays).any { st -> st.rooms.any { it.capacity > o.headcount(it.id) } }
     val list = base.filter { Stays.matches(it, query) }
 
     Scaffold(
         topBar = {
             MsTopBar(
-                if (waitingOnly) s.waitingTitle else s.guestsTitle,
+                if (stopOf != null) s.waitingAt(stopTitle(s, stopOf)) else if (waitingOnly) s.waitingTitle else s.guestsTitle,
                 subtitle = s.familiesPeople(base.size, base.sumOf { it.count }),
                 onBack = { nav.popBackStack() },
             )
@@ -129,7 +135,7 @@ fun GuestsScreen(nav: NavController, occId: String, mode: String) {
         ) {
             item { SearchPill(query, { query = it }, s.searchGuests) }
             if (waitingOnly) item { Text(s.waitingHelp, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (canEdit && o.waitingGuests().isNotEmpty() && anySpace) item {
+            if (canEdit && (if (waitingOnly) base else o.missingRoom()).isNotEmpty() && anySpace) item {
                 FilledTonalButton(onClick = { filling = true }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.AutoFixHigh, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -139,8 +145,9 @@ fun GuestsScreen(nav: NavController, occId: String, mode: String) {
             if (query.isNotBlank()) item { Text(if (list.isEmpty()) s.notFound else s.foundN(list.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary) }
             if (base.isEmpty() && waitingOnly) item { EmptyState(s.noneWaiting) }
             items(list, key = { it.id }) { g ->
-                val where = o.room(g.roomId)
-                val place = where?.let { (st, r) -> "🏨 " + st.name + " · " + roomName(s, r) } ?: s.waitingTitle
+                val where = o.roomsOf(g).firstOrNull()
+                val lines = stayLines(s, o, g).map { "🏨 $it" } + missingStops(o, g).map { "⚠ " + s.noRoomAt(stopTitle(s, it)) }
+                val place = lines.joinToString("\n").ifBlank { s.waitingTitle }
                 GuestCard(o, g, canEdit, place = place,
                     onEdit = { editingGuest = g },
                     onMove = { moving = g },
@@ -152,7 +159,7 @@ fun GuestsScreen(nav: NavController, occId: String, mode: String) {
     }
     editingGuest?.let { g -> GuestDialog(o, g) { editingGuest = null } }
     moving?.let { g -> MoveGuest(o, g) { moving = null } }
-    if (filling) AutoFillDialog(o) { filling = false }
+    if (filling) AutoFillDialog(o, stopOf) { filling = false }
 }
 
 // ---------- Adding guests ----------
@@ -164,7 +171,7 @@ fun AddGuestScreen(nav: NavController, occId: String, roomId: String) {
     val o = rememberOccasion(occId) ?: run { EmptyState(s.none); return }
     val target = o.room(roomId)
     val toRoom = target?.second?.id ?: ""
-    val waiting = o.waitingGuests()
+    val waiting = target?.let { o.waitingFor(it.first) } ?: o.waitingGuests()
     var tab by rememberSaveable { mutableIntStateOf(if (target != null && waiting.isNotEmpty()) 0 else 1) }
     val pickedWaiting = remember { mutableStateListOf<String>() }
     val pickedPeople = remember { mutableStateListOf<String>() }
@@ -364,6 +371,9 @@ internal fun PlaceDialog(o: Occasion, initial: Stay, onDone: (String?) -> Unit) 
     var inName by remember { mutableStateOf(initial.inchargeName) }
     var inPhone by remember { mutableStateOf(initial.inchargePhone) }
     var notes by remember { mutableStateOf(initial.notes) }
+    var city by remember { mutableStateOf(initial.city) }
+    var fromDate by remember { mutableStateOf(initial.fromDate) }
+    var toDate by remember { mutableStateOf(initial.toDate) }
     var confirmDelete by remember { mutableStateOf(false) }
     val pickContact = rememberSystemContactPicker { c -> inName = HindiNames.newPerson(c.name, c.phone).name; inPhone = c.phone }
     AlertDialog(
@@ -378,12 +388,18 @@ internal fun PlaceDialog(o: Occasion, initial: Stay, onDone: (String?) -> Unit) 
                 OutlinedTextField(inPhone, { inPhone = it }, label = { Text(s.inchargeMobile) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                 OutlinedTextField(notes, { notes = it }, label = { Text(s.notes + " " + s.ifYouLike) })
+                // A yatra's stops; a wedding's hotels need no city or dates.
+                if (isYatra(o) || initial.city.isNotBlank() || initial.fromDate.isNotBlank())
+                    StopFields(o, city, fromDate, toDate, onCity = { city = it }, onDates = { a, b -> fromDate = a; toDate = b })
                 if (!isNew) TextButton(onClick = { confirmDelete = true }) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                Stays.upsertStay(o.id, initial.copy(name = name.trim(), address = address.trim(), inchargeName = inName.trim(), inchargePhone = cleanPhone(inPhone), notes = notes.trim()))
+                // A leaving day before the first night is dropped rather than saved wrong.
+                val leave = toDate.takeIf { d -> Dates.parseDate(fromDate)?.let { a -> Dates.parseDate(d)?.isAfter(a) } ?: true }.orEmpty()
+                Stays.upsertStay(o.id, initial.copy(name = name.trim(), address = address.trim(), inchargeName = inName.trim(), inchargePhone = cleanPhone(inPhone), notes = notes.trim(),
+                    city = city.trim(), fromDate = fromDate, toDate = leave))
                 onDone(if (isNew) initial.id else null)
             }) { Text(s.save) }
         },
