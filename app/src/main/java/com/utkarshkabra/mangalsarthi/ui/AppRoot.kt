@@ -69,6 +69,8 @@ import com.utkarshkabra.mangalsarthi.ui.screens.OccasionSettingsScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.OnboardingScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PasteListScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.SettingsScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.SevaHubScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.SevaScreen
 import com.utkarshkabra.mangalsarthi.ui.theme.MangalTheme
 import com.utkarshkabra.mangalsarthi.ui.theme.Skin
 import kotlinx.coroutines.delay
@@ -107,6 +109,10 @@ object Routes {
     /** A ride's coach list. */
     fun coaches(occ: String, ev: String) = "coaches/$occ/$ev"
     fun kurta(occ: String) = "kurta/$occ"
+    /** A yatra's सेवा पारी; [add] opens "new seva" straight away. */
+    fun sevas(occ: String, add: Boolean = false) = "sevas/$occ/${if (add) 1 else 0}"
+    /** One सेवा पारी, turn by turn. */
+    fun seva(occ: String, ev: String) = "seva/$occ/$ev"
 }
 
 @Composable
@@ -252,6 +258,8 @@ private fun MainNav() {
         composable("yatri/{occ}/{guest}") { YatriScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("guest") ?: "") }
         composable("coaches/{occ}/{ev}") { CoachScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
         composable("kurta/{occ}") { KurtaScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("sevas/{occ}/{add}") { SevaHubScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("add") == "1") }
+        composable("seva/{occ}/{ev}") { SevaScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
     }
 }
 
