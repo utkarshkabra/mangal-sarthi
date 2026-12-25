@@ -228,6 +228,46 @@ object Stays {
         Repo.update(occId) { o -> o.copy(guests = o.guests.filter { it.id !in ids }, deleted = o.deleted + ids) }
     }
 
+    /**
+     * The room order every phone shows: by number, the way people count (102, 103 … 110 … 201, A2 before A10),
+     * not in the order rooms were added or arrived from the live plan.
+     */
+    val roomOrder: Comparator<Room> = Comparator<Room> { a, b -> naturalCompare(a.name, b.name) }.thenBy { it.id }
+
+    /** Puts every place's rooms in [roomOrder]; returns the same object when they already are. */
+    fun sortRooms(o: Occasion): Occasion {
+        val sorted = o.stays.all { st -> st.rooms.zipWithNext().all { (a, b) -> roomOrder.compare(a, b) <= 0 } }
+        return if (sorted) o else o.copy(stays = o.stays.map { it.copy(rooms = it.rooms.sortedWith(roomOrder)) })
+    }
+
+    /** Compares names with numbers inside them by value: "9" < "10", "A2" < "A10". Case is ignored. */
+    fun naturalCompare(x: String, y: String): Int {
+        val a = x.trim().lowercase()
+        val b = y.trim().lowercase()
+        var i = 0
+        var j = 0
+        while (i < a.length && j < b.length) {
+            if (a[i].isDigit() && b[j].isDigit()) {
+                var ie = i
+                while (ie < a.length && a[ie].isDigit()) ie++
+                var je = j
+                while (je < b.length && b[je].isDigit()) je++
+                val na = a.substring(i, ie).trimStart('0')
+                val nb = b.substring(j, je).trimStart('0')
+                if (na.length != nb.length) return na.length - nb.length
+                val c = na.compareTo(nb)
+                if (c != 0) return c
+                i = ie
+                j = je
+            } else {
+                if (a[i] != b[j]) return a[i].compareTo(b[j])
+                i++
+                j++
+            }
+        }
+        return (a.length - i) - (b.length - j)
+    }
+
     /** "101" reads as "कमरा 101"; a name like "हॉल 1" stays as it is. */
     fun isNumberLike(name: String): Boolean = name.trim().let { it.isNotEmpty() && it.length <= 6 && it.any(Char::isDigit) && it.none { c -> c == ' ' } }
 }

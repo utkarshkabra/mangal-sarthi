@@ -134,3 +134,10 @@ val Strings.removeFromServerHelp: String
 
 // ---------- Settings: link to the privacy policy page ----------
 val Strings.privacyPolicy: String get() = pick("Privacy policy", "गोपनीयता नीति", "गोपनीयता धोरण")
+
+// ---------- ठहरना: ways to order the rooms ----------
+val Strings.sortNumber: String get() = pick("By number", "नंबर से", "नंबरानुसार")
+val Strings.sortSpace: String get() = pick("Most space", "ज़्यादा जगह", "जास्त जागा")
+val Strings.sortFullest: String get() = pick("Fullest first", "भरे पहले", "भरलेल्या आधी")
+val Strings.sortBiggest: String get() = pick("Biggest first", "बड़े पहले", "मोठ्या आधी")
+val Strings.sortFloor: String get() = pick("By floor", "मंज़िल से", "मजल्यानुसार")
