@@ -566,15 +566,17 @@ private fun DutiesTab(
     val s = S
     var eventMenu by remember { mutableStateOf(false) }
     var byStage by rememberSaveable { mutableStateOf(o.events.any { it.journey != null }) }
-    val events = sortedEvents(o)
+    // सेवा पारी turns live on their own page; only "mine" shows them here, so each person sees their turns.
+    val events = sortedEvents(o).filter { it.seva == null || filter == DF_MINE }
     val filterEvent = eventFilter?.let { id -> o.events.firstOrNull { it.id == id } }
-    val all = o.allDuties().filter { (e, _) -> filterEvent == null || e.id == filterEvent.id }
-    val mineCount = if (me == null) 0 else all.count { me.id in it.second.personIds }
+    val everything = o.allDuties().filter { (e, _) -> filterEvent == null || e.id == filterEvent.id }
+    val all = everything.filter { (e, _) -> e.seva == null }
+    val mineCount = if (me == null) 0 else everything.count { me.id in it.second.personIds }
     val noOneCount = all.count { it.second.personIds.isEmpty() }
     val todoCount = all.count { it.second.status != Duty.DONE }
     val checkCount = all.count { it.second.status == Duty.CHECK }
 
-    val rows = all
+    val rows = (if (filter == DF_MINE) everything else all)
         .filter { (_, d) ->
             when (filter) {
                 DF_MINE -> me != null && me.id in d.personIds
@@ -624,7 +626,7 @@ private fun DutiesTab(
                     )
                     DropdownMenu(expanded = eventMenu, onDismissRequest = { eventMenu = false }) {
                         DropdownMenuItem(text = { Text(s.allEvents) }, onClick = { eventMenu = false; setEventFilter(null) })
-                        events.forEach { e ->
+                        events.filter { it.seva == null }.forEach { e ->
                             DropdownMenuItem(text = { Text(e.name) }, onClick = { eventMenu = false; setEventFilter(e.id) })
                         }
                     }
@@ -637,6 +639,7 @@ private fun DutiesTab(
                 )
             }
         }
+        if (isYatra(o) && filterEvent == null && (canEdit || o.sevas().isNotEmpty())) item(key = "seva") { SevaEntryCard(nav, o) }
         if (rows.isEmpty()) item(key = "empty") { EmptyState(if (filter == DF_MINE) s.noUpcomingDuties else s.noDuties) }
 
         fun section(key: String, title: String, list: List<DutyRow>) {
