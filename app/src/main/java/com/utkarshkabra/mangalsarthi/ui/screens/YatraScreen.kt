@@ -153,15 +153,17 @@ fun YatraTodayPart(nav: NavController, o: Occasion, canEdit: Boolean, onYatris: 
         // ---- Places to stay ----
         Heading(s.yatraStays)
         if (o.stays.isEmpty()) Text(s.noPlacesYet, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        o.stays.forEach { st ->
+        o.stops().flatten().forEach { st ->
             val placed = st.rooms.sumOf { o.headcount(it.id) }
-            Tile(Icons.Default.Hotel, st.name, s.stayLine(st.rooms.size, st.rooms.sumOf { it.capacity }, placed)) {
+            val title = if (st.city.isNotBlank() || st.fromDate.isNotBlank()) st.name + " · " + stopTitle(s, st) else st.name
+            Tile(Icons.Default.Hotel, title, s.stayLine(st.rooms.size, st.rooms.sumOf { it.capacity }, placed)) {
                 nav.navigate(Routes.stay(o.id, st.id))
             }
         }
 
         // ---- Yatris ----
-        Tile(Icons.Default.Group, s.yatris, s.yatrisLine(o.guests.sumOf { it.count }, o.waitingGuests().sumOf { it.count }), onYatris)
+        val stillNeed = o.missingRoom().sumOf { it.count }
+        Tile(Icons.Default.Group, s.yatris, if (hasStops(o)) s.missingRoomsLine(o.guests.sumOf { it.count }, stillNeed) else s.yatrisLine(o.guests.sumOf { it.count }, stillNeed), onYatris)
 
         // ---- Work, stage by stage ----
         if (stages.isNotEmpty()) Heading(s.yatraWork)
@@ -177,7 +179,8 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     var noRoomOnly by rememberSaveable { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf("") }
     var groupMenu by remember { mutableStateOf(false) }
-    val waiting = o.waitingGuests()
+    // With stops: everyone still missing a room at some stop.
+    val waiting = o.missingRoom()
     val groups = o.guests.map { it.through }.filter { it.isNotBlank() }.distinct().sorted()
     val base = (if (noRoomOnly) waiting else o.guests).filter { group.isBlank() || it.through == group }
     val q = query.trim()
@@ -196,7 +199,7 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
         item(key = "chips") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !noRoomOnly, onClick = { noRoomOnly = false }, label = { Text(s.allYatrisChip(o.guests.sumOf { it.count })) })
-                FilterChip(selected = noRoomOnly, onClick = { noRoomOnly = true }, label = { Text(s.noRoomChip(waiting.sumOf { it.count })) })
+                FilterChip(selected = noRoomOnly, onClick = { noRoomOnly = true }, label = { Text(if (hasStops(o)) s.roomStillNeededChip(waiting.sumOf { it.count }) else s.noRoomChip(waiting.sumOf { it.count })) })
                 if (groups.isNotEmpty()) Box {
                     FilterChip(
                         selected = group.isNotBlank(),
@@ -245,8 +248,8 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             Text(if (list.isEmpty()) s.notFound else s.foundN(list.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
         }
         items(list, key = { it.id }) { g ->
-            val where = o.room(g.roomId)
-            val roomText = where?.let { (st, r) -> st.name + " · " + s.roomLabel(r.name, Stays.isNumberLike(r.name)) } ?: s.noRoomYet
+            val stays = stayLines(s, o, g)
+            val missing = missingStops(o, g)
             Card(
                 Modifier.fillMaxWidth().clickable { nav.navigate(Routes.yatri(o.id, g.id)) },
                 shape = RoundedCornerShape(14.dp),
@@ -268,12 +271,14 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
                         if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val seats = g.tickets.mapNotNull { t -> rideNames[t.rideId]?.let { it + ": " + s.ticketText(t) } }
                         if (seats.isNotEmpty()) Text("🚆 " + seats.joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "🏨 $roomText",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (where == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                        )
+                        // Every stay in travel order, then the stops still without a room.
+                        if (stays.isEmpty() && missing.isEmpty()) Text("🏨 " + s.noRoomYet, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                        stays.forEach { line ->
+                            Text("🏨 $line", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        missing.forEach { st ->
+                            Text("⚠ " + s.noRoomAt(stopTitle(s, st)), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                        }
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

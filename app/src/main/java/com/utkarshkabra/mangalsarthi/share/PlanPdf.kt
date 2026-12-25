@@ -64,6 +64,8 @@ import com.utkarshkabra.mangalsarthi.i18n.roomLabel
 import com.utkarshkabra.mangalsarthi.i18n.slipsCut
 import com.utkarshkabra.mangalsarthi.i18n.slipsPdf
 import com.utkarshkabra.mangalsarthi.data.Stays
+import com.utkarshkabra.mangalsarthi.data.Dates
+import com.utkarshkabra.mangalsarthi.data.Stay
 import com.utkarshkabra.mangalsarthi.ui.theme.Skin
 import java.io.File
 import java.time.LocalDate
@@ -141,8 +143,31 @@ object PlanPdf {
 
     private fun mf(g: Guest): String = listOf(g.gender, if (g.age > 0) g.age.toString() else "").filter { it.isNotBlank() }.joinToString(" ")
 
-    private fun roomOf(o: Occasion, g: Guest): String =
-        o.room(g.roomId)?.let { (st, r) -> st.name.substringBefore(" (").trim() + " · " + r.name } ?: "—"
+    /** The stops of a yatra that have rooms, when there is more than one: each gets its own room column. */
+    private fun roomStops(o: Occasion): List<Stay> =
+        o.stops().filter { stop -> stop.any { it.rooms.isNotEmpty() } }.map { it.first() }.takeIf { it.size > 1 }.orEmpty()
+
+    /** One "Room" column, or one per stop headed by its city ("उज्जैन 26 Dec"). */
+    private fun roomCols(o: Occasion, s: Strings, weight: Float): List<Col> {
+        val stops = roomStops(o)
+        if (stops.isEmpty()) return listOf(Col(s.colRoom, weight))
+        return stops.map { st ->
+            val day = Dates.parseDate(st.fromDate)?.let { " " + Fmt.dateShort(it, s) }.orEmpty()
+            Col(st.city.trim().ifBlank { st.name.substringBefore(" (").trim() } + day, weight * 0.9f)
+        }
+    }
+
+    /** The guest's room in each of [roomCols]: the room in bold, the hotel under it. */
+    private fun roomCells(o: Occasion, g: Guest): List<Cell> {
+        val stops = roomStops(o)
+        if (stops.isEmpty()) {
+            val (st, r) = o.roomsOf(g).firstOrNull() ?: return listOf(Cell("—"))
+            return listOf(Cell(st.name.substringBefore(" (").trim() + " · " + r.name))
+        }
+        return stops.map { stop ->
+            o.roomAt(g, stop)?.let { (st, r) -> Cell(r.name, st.name.substringBefore(" (").trim(), bold = true) } ?: Cell("—", warn = true)
+        }
+    }
 
     private val byNumber = compareBy<Guest>({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.nameEn.ifBlank { it.name } })
 
@@ -189,7 +214,7 @@ object PlanPdf {
     private fun groups(w: Writer, o: Occasion, s: Strings) {
         val rides = seatedRides(o)
         val cols = listOf(Col("#", 0.45f), Col(s.pdfColName, 2.2f), Col(s.pdfColMobile, 1.35f)) +
-            rides.map { Col(rideShort(it), 1.05f) } + Col(s.colRoom, 1.1f)
+            rides.map { Col(rideShort(it), 1.05f) } + roomCols(o, s, 1.1f)
         val byGroup = o.guests.groupBy { it.through.trim() }.toList().sortedWith(compareBy({ it.first.isBlank() }, { it.first }))
         w.note(s.pdfGroupsCount(byGroup.count { it.first.isNotBlank() }, o.guests.size))
         byGroup.forEachIndexed { i, (name, list) ->
@@ -200,7 +225,7 @@ object PlanPdf {
                     Cell(if (g.no > 0) g.no.toString() else ""),
                     Cell(g.name, mf(g), bold = true),
                     Cell(Phones.pretty(g.phone).ifBlank { "—" }),
-                ) + rides.map { e -> g.ticket(e.id)?.let { Cell(seatText(it, s)) } ?: Cell("—") } + Cell(roomOf(o, g))
+                ) + rides.map { e -> g.ticket(e.id)?.let { Cell(seatText(it, s)) } ?: Cell("—") } + roomCells(o, g)
             })
         }
     }
@@ -238,7 +263,7 @@ object PlanPdf {
         val list = o.guests.sortedWith(byNumber)
         w.note(s.pdfYatrisCount(list.size, list.count { it.gender == "M" }, list.count { it.gender == "F" }))
         val cols = listOf(Col("#", 0.45f), Col(s.pdfColName, 2.0f), Col(s.colMF, 0.6f), Col(s.pdfColMobile, 1.3f), Col(s.colGroup, 1.0f)) +
-            rides.map { Col(rideShort(it), 0.95f) } + Col(s.colRoom, 0.95f)
+            rides.map { Col(rideShort(it), 0.95f) } + roomCols(o, s, 0.95f)
         w.table(cols, list.map { g ->
             listOf(
                 Cell(if (g.no > 0) g.no.toString() else ""),
@@ -246,7 +271,7 @@ object PlanPdf {
                 Cell(mf(g)),
                 Cell(Phones.pretty(g.phone).ifBlank { "—" }),
                 Cell(g.through),
-            ) + rides.map { e -> g.ticket(e.id)?.let { Cell(seatText(it, s)) } ?: Cell("—") } + Cell(roomOf(o, g))
+            ) + rides.map { e -> g.ticket(e.id)?.let { Cell(seatText(it, s)) } ?: Cell("—") } + roomCells(o, g)
         })
     }
 
@@ -365,7 +390,7 @@ object PlanPdf {
 
     /** Slips to cut out and stick on each room's door: the room, who stays there and their numbers. */
     private fun slips(w: Writer, o: Occasion, s: Strings, scope: String?) {
-        val rooms = o.stays.flatMap { st -> st.rooms.map { st to it } }.filter { (st, r) ->
+        val rooms = o.stops().flatten().flatMap { st -> st.rooms.map { st to it } }.filter { (st, r) ->
             when {
                 scope == null -> true
                 scope.startsWith("s:") -> st.id == scope.drop(2)
@@ -381,14 +406,20 @@ object PlanPdf {
             else (s.inchargeShort + ": " + st.inchargeName + "  " + Phones.pretty(st.inchargePhone)).trim()
             // A big room (a hall) may need more than one slip; numbering carries on.
             val pieces = if (rows.isEmpty()) listOf(emptyList<Pair<String, String>>()) else rows.chunked(SLIP_ROWS)
+            // On a yatra the slip says which city it is for, and that stop's own dates.
+            val place = if (st.city.isNotBlank() && !st.name.contains(st.city.trim(), ignoreCase = true)) st.city.trim() + " · " + st.name else st.name
+            val dates = Dates.parseDate(st.fromDate)?.let { a ->
+                val b = Dates.parseDate(st.toDate)?.takeIf { it.isAfter(a) }
+                if (b == null) Fmt.dateShort(a, s) else Fmt.dateShort(a, s) + " – " + Fmt.dateShort(b, s)
+            }
             pieces.forEachIndexed { i, piece ->
-                list += Slip(st.name, if (pieces.size > 1) "$label (${i + 1})" else label, piece, i * SLIP_ROWS, incharge)
+                list += Slip(place, if (pieces.size > 1) "$label (${i + 1})" else label, piece, i * SLIP_ROWS, incharge, dates)
             }
         }
         w.slips(list)
     }
 
-    private class Slip(val place: String, val room: String, val rows: List<Pair<String, String>>, val firstNo: Int, val incharge: String)
+    private class Slip(val place: String, val room: String, val rows: List<Pair<String, String>>, val firstNo: Int, val incharge: String, val dates: String? = null)
 
     private const val SLIP_ROWS = 8
 
@@ -531,7 +562,7 @@ object PlanPdf {
                 c.drawLine(W / 2f, edge, W / 2f, edge + 3 * sh, dash)
                 for (k in 1..2) c.drawLine(edge, edge + k * sh, W - edge, edge + k * sh, dash)
                 group.forEachIndexed { i, slip ->
-                    slip(slip, edge + (i % 2) * sw, edge + (i / 2) * sh, sw, sh, dates)
+                    slip(slip, edge + (i % 2) * sw, edge + (i / 2) * sh, sw, sh, slip.dates ?: dates)
                 }
             }
         }
