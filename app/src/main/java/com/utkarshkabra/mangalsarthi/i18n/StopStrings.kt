@@ -56,3 +56,9 @@ val Strings.addsRoomHelp: String
     get() = pick("This is a different stop: their other rooms stay as they are.", "यह दूसरा पड़ाव है: उनके बाकी कमरे जैसे हैं वैसे रहेंगे।", "हा वेगळा मुक्काम आहे: त्यांच्या इतर खोल्या तशाच राहतील.")
 fun Strings.stayAtLine(stop: String, place: String, room: String): String = pick("$stop: $place · $room", "$stop: $place · $room", "$stop: $place · $room")
 val Strings.stopsLabel: String get() = pick("Stops", "पड़ाव", "मुक्काम")
+
+val Strings.karyakartaHeading: String get() = pick("Karyakartas", "कार्यकर्ता", "कार्यकर्ते")
+val Strings.yatrisHeading: String get() = pick("Yatris", "यात्री", "यात्री")
+val Strings.inThisRoom: String get() = pick("Already in this room", "इसी कमरे में है", "याच खोलीत आहे")
+val Strings.noRoomShort: String get() = pick("No room", "बिना कमरे", "खोलीशिवाय")
+fun Strings.chooseRoomAt(stop: String): String = pick("Choose a room · $stop", "कमरा चुनें · $stop", "खोली निवडा · $stop")
