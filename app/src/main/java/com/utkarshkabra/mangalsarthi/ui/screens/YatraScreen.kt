@@ -105,7 +105,7 @@ fun YatraTodayPart(nav: NavController, o: Occasion, canEdit: Boolean, onYatris: 
             if (at.isBefore(now)) null else Triple(e, d, at)
         }
         .minByOrNull { it.third }
-    val stages = sortedEvents(o).filter { it.journey == null && it.duties.isNotEmpty() }
+    val stages = sortedEvents(o).filter { it.journey == null && it.seva == null && it.duties.isNotEmpty() }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         nextFood?.let { (e, d, at) ->
@@ -149,6 +149,9 @@ fun YatraTodayPart(nav: NavController, o: Occasion, canEdit: Boolean, onYatris: 
                 shape = RoundedCornerShape(12.dp),
             )
         }
+
+        // ---- सेवा पारी: who sits now and next, or a badge to add one ----
+        SevaTodayPart(nav, o, canEdit)
 
         // ---- Places to stay ----
         Heading(s.yatraStays)

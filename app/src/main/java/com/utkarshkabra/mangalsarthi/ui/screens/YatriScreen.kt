@@ -159,6 +159,9 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                 }
             }
 
+            // ---- सेवा पारी turns ----
+            YatriSevaSection(nav, o, g)
+
             // ---- kurta ----
             Text(s.kurtaTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
             KurtaPicker(g, canEdit) { size, given -> Yatris.update(o.id, g.id) { it.copy(kurta = size, kurtaGiven = given) } }
