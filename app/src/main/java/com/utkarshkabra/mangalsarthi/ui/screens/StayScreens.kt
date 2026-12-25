@@ -93,22 +93,22 @@ import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
 
 // ---------- Room status colours ----------
 
-private enum class Fill { EMPTY, SPACE, FULL, OVER }
+internal enum class Fill { EMPTY, SPACE, FULL, OVER }
 
-private fun fillOf(people: Int, capacity: Int): Fill = when {
+internal fun fillOf(people: Int, capacity: Int): Fill = when {
     people == 0 -> Fill.EMPTY
     people > capacity -> Fill.OVER
     people == capacity -> Fill.FULL
     else -> Fill.SPACE
 }
 
-private val SpaceBg = Color(0xFFE3F1E4)
-private val SpaceFg = Color(0xFF2E7D32)
-private val FullBg = Color(0xFFFFF0CC)
-private val FullFg = Color(0xFF8A5A00)
+internal val SpaceBg = Color(0xFFE3F1E4)
+internal val SpaceFg = Color(0xFF2E7D32)
+internal val FullBg = Color(0xFFFFF0CC)
+internal val FullFg = Color(0xFF8A5A00)
 
 @Composable
-private fun fillColors(f: Fill): Pair<Color, Color> = when (f) {
+internal fun fillColors(f: Fill): Pair<Color, Color> = when (f) {
     Fill.SPACE -> SpaceBg to SpaceFg
     Fill.FULL -> FullBg to FullFg
     Fill.OVER -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
@@ -116,7 +116,7 @@ private fun fillColors(f: Fill): Pair<Color, Color> = when (f) {
 }
 
 /** A dashed outline, for empty rooms. */
-private fun Modifier.dashed(color: Color, radius: Float): Modifier = drawBehind {
+internal fun Modifier.dashed(color: Color, radius: Float): Modifier = drawBehind {
     drawRoundRect(
         color = color,
         cornerRadius = CornerRadius(radius, radius),
@@ -146,6 +146,8 @@ fun StayOverview(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: Pdf
     val capacity = rooms.sumOf { it.capacity }
     val fills = rooms.map { fillOf(o.headcount(it.id), it.capacity) }
     val waiting = o.waitingGuests()
+    val stops = o.stops()
+    val byStop = hasStops(o)
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -186,7 +188,7 @@ fun StayOverview(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: Pdf
                 }
             }
         }
-        if (waiting.isNotEmpty()) item {
+        if (waiting.isNotEmpty() && !byStop) item {
             Card(
                 Modifier.clickable { nav.navigate(Routes.guests(o.id, "wait")) },
                 shape = RoundedCornerShape(16.dp),
@@ -217,7 +219,10 @@ fun StayOverview(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: Pdf
         }
         if (o.stays.isEmpty()) item { EmptyState(s.noStays) }
         if (rooms.size > 1) item { RoomSortRow(rooms) }
-        items(o.stays, key = { it.id }) { st -> PlaceCard(nav, o, st) }
+        if (byStop) stops.forEachIndexed { i, stop ->
+            item(key = "stop-" + stop.first().id) { StopHeader(nav, o, stop, stops.take(i), canEdit) }
+            items(stop, key = { it.id }) { st -> PlaceCard(nav, o, st) }
+        } else items(o.stays, key = { it.id }) { st -> PlaceCard(nav, o, st) }
         if (o.stays.any { it.rooms.isNotEmpty() }) item { Legend() }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -297,7 +302,7 @@ private fun PlaceCard(nav: NavController, o: Occasion, st: Stay) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(st.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val line = listOf(st.address, s.roomsCount(st.rooms.size), st.inchargeName.takeIf { it.isNotBlank() }?.let { s.inchargeShort + ": " + it } ?: "")
+                    val line = listOf(if (hasStops(o)) "" else stopDates(s, st), st.address, s.roomsCount(st.rooms.size), st.inchargeName.takeIf { it.isNotBlank() }?.let { s.inchargeShort + ": " + it } ?: "")
                         .filter { it.isNotBlank() }.joinToString(" · ")
                     Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -316,7 +321,7 @@ private fun PlaceCard(nav: NavController, o: Occasion, st: Stay) {
 }
 
 @Composable
-private fun RoomTile(o: Occasion, r: Room, onClick: () -> Unit) {
+internal fun RoomTile(o: Occasion, r: Room, onClick: () -> Unit) {
     val n = o.headcount(r.id)
     val f = fillOf(n, r.capacity)
     val (bg, fg) = fillColors(f)
@@ -380,7 +385,7 @@ fun PlaceScreen(nav: NavController, occId: String, stayId: String) {
 
     Scaffold(
         topBar = {
-            MsTopBar(st.name, subtitle = o.name, onBack = { nav.popBackStack() }) {
+            MsTopBar(st.name, subtitle = if (st.city.isNotBlank() || st.fromDate.isNotBlank()) stopTitle(s, st) else o.name, onBack = { nav.popBackStack() }) {
                 if (canEdit) IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, contentDescription = s.editPlace) }
             }
         },
@@ -446,6 +451,11 @@ fun PlaceScreen(nav: NavController, occId: String, stayId: String) {
                         if (st.notes.isNotBlank()) Text(st.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+            if (hasStops(o) && st.rooms.isNotEmpty()) item {
+                val stops = o.stops()
+                val i = stops.indexOfFirst { stop -> stop.any { it.id == st.id } }
+                if (i >= 0) StopHeader(nav, o, stops[i], stops.take(i), canEdit)
             }
             if (st.rooms.isNotEmpty()) item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -695,15 +705,16 @@ fun RoomScreen(nav: NavController, occId: String, stayId: String, roomId: String
                 GuestCard(o, g, canEdit, place = null,
                     onEdit = { editingGuest = g },
                     onMove = { moving = g },
-                    onSend = { sendGuestRoom(context, s, o, g) },
+                    onSend = { sendGuestRoom(context, s, o, g, st) },
+                    at = st,
                 )
             }
         }
     }
     if (editingRoom) RoomDialog(o, st.id, r) { editingRoom = false }
     editingGuest?.let { g -> GuestDialog(o, g) { editingGuest = null } }
-    moving?.let { g -> MoveGuest(o, g) { moving = null } }
-    if (sending) SendEachDialog(o, guests) { sending = false }
+    moving?.let { g -> MoveGuest(o, g, at = st) { moving = null } }
+    if (sending) SendEachDialog(o, guests, st) { sending = false }
 }
 
 /** One guest: name, number (organisers only), where from and when, with call, WhatsApp, move and the arrived tick. */
@@ -717,10 +728,14 @@ internal fun GuestCard(
     onMove: () -> Unit,
     onSend: () -> Unit,
     onOpen: (() -> Unit)? = null,
+    /** The place this card is shown under (a room's screen): "remove from room" takes them out there only. */
+    at: Stay? = null,
 ) {
     val s = S
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    val rooms = o.roomsOf(g)
+    val hasRoom = if (at != null) o.roomAt(g, at) != null else rooms.isNotEmpty()
     Card(
         Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier),
         shape = RoundedCornerShape(16.dp),
@@ -745,7 +760,8 @@ internal fun GuestCard(
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = null) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(s.editGuest) }, onClick = { menu = false; onEdit() })
-                        if (g.roomId.isNotBlank()) DropdownMenuItem(text = { Text(s.backToWaiting) }, onClick = { menu = false; Stays.assign(o.id, listOf(g.id), "") })
+                        val from = at ?: rooms.singleOrNull()?.first
+                        if (from != null && o.roomAt(g, from) != null) DropdownMenuItem(text = { Text(s.backToWaiting) }, onClick = { menu = false; Stays.unassign(o.id, g.id, from.id) })
                     }
                 }
             }
@@ -755,18 +771,18 @@ internal fun GuestCard(
             ).filter { it.isNotBlank() }.joinToString(" · ")
             if (dates.isNotBlank()) Text(dates, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             if (place != null) Text(place, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                color = if (g.roomId.isBlank() || o.room(g.roomId) == null) FullFg else MaterialTheme.colorScheme.secondary)
+                color = if (rooms.isEmpty() || missingStops(o, g).isNotEmpty()) FullFg else MaterialTheme.colorScheme.secondary)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canEdit && g.phone.isNotBlank()) RoundAction(Icons.Default.Call, s.call, LeafGreen, 36.dp) { WhatsApp.call(context, g.phone) }
-                if (canEdit && Phones.isValid(g.phone) && o.room(g.roomId) != null) RoundAction(Icons.AutoMirrored.Filled.Chat, s.whatsApp, WhatsAppGreen, 36.dp, onSend)
+                if (canEdit && Phones.isValid(g.phone) && hasRoom) RoundAction(Icons.AutoMirrored.Filled.Chat, s.whatsApp, WhatsAppGreen, 36.dp, onSend)
                 if (canEdit) AssistChip(
                     onClick = onMove,
-                    label = { Text(if (o.room(g.roomId) == null) s.giveRoom else s.changeRoom) },
+                    label = { Text(if (!hasRoom || (at == null && missingStops(o, g).isNotEmpty())) s.giveRoom else s.changeRoom) },
                     leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     shape = RoundedCornerShape(12.dp),
                 )
                 Spacer(Modifier.weight(1f))
-                if (o.room(g.roomId) != null) FilterChip(
+                if (hasRoom) FilterChip(
                     selected = g.arrived,
                     onClick = { if (canEdit) Stays.setArrived(o.id, g.id, !g.arrived) },
                     enabled = canEdit || g.arrived,
@@ -780,23 +796,33 @@ internal fun GuestCard(
     }
 }
 
-private fun guestMessage(s: Strings, o: Occasion, g: Guest): String? {
-    val (st, r) = o.room(g.roomId) ?: return null
+/** Their room at the stop of [at], or (no stop given) the first room with every other stop listed after it. */
+private fun guestMessage(s: Strings, o: Occasion, g: Guest, at: Stay?): String? {
+    val all = o.roomsOf(g)
+    val (st, r) = (if (at != null) o.roomAt(g, at) else all.firstOrNull()) ?: return null
+    val many = hasStops(o)
     val more = buildString {
         if (st.address.isNotBlank()) append("\n📍 ").append(st.address)
         if (st.inchargeName.isNotBlank() || st.inchargePhone.isNotBlank()) append("\n").append(s.inchargeLine(st.inchargeName, Phones.pretty(st.inchargePhone)))
+        if (at == null) for ((st2, r2) in all.drop(1)) {
+            append("\n\n🏨 *").append(st2.name).append("*")
+            if (many) append(" (").append(stopTitle(s, st2)).append(")")
+            append("\n🚪 *").append(roomName(s, r2)).append("*")
+            if (st2.address.isNotBlank()) append("\n📍 ").append(st2.address)
+        }
     }
-    return s.guestRoomMessage(g.name, o.name, st.name, roomName(s, r), more)
+    val place = if (many) st.name + " (" + stopTitle(s, st) + ")" else st.name
+    return s.guestRoomMessage(g.name, o.name, place, roomName(s, r), more)
 }
 
-internal fun sendGuestRoom(context: Context, s: Strings, o: Occasion, g: Guest) {
-    val text = guestMessage(s, o, g) ?: return
+internal fun sendGuestRoom(context: Context, s: Strings, o: Occasion, g: Guest, at: Stay? = null) {
+    val text = guestMessage(s, o, g, at) ?: return
     WhatsApp.chat(context, g.phone, text)
 }
 
 /** WhatsApp can only open one chat at a time: one button per guest, ticked once sent. */
 @Composable
-private fun SendEachDialog(o: Occasion, guests: List<Guest>, onDismiss: () -> Unit) {
+private fun SendEachDialog(o: Occasion, guests: List<Guest>, at: Stay, onDismiss: () -> Unit) {
     val s = S
     val context = LocalContext.current
     val sent = remember { mutableStateListOf<String>() }
@@ -813,7 +839,7 @@ private fun SendEachDialog(o: Occasion, guests: List<Guest>, onDismiss: () -> Un
                         if (g.id in sent) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SpaceFg)
                         else RoundAction(Icons.AutoMirrored.Filled.Chat, s.whatsApp, WhatsAppGreen, 36.dp) {
                             sent += g.id
-                            sendGuestRoom(context, s, o, g)
+                            sendGuestRoom(context, s, o, g, at)
                         }
                     }
                 }
@@ -826,20 +852,25 @@ private fun SendEachDialog(o: Occasion, guests: List<Guest>, onDismiss: () -> Un
 // ---------- Choosing a room ----------
 
 @Composable
-private fun RoomPickerDialog(o: Occasion, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun RoomPickerDialog(o: Occasion, current: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val s = S
+    val byStop = hasStops(o)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.chooseRoom) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                o.stays.forEach { st ->
+                o.stops().flatten().forEachIndexed { i, st ->
+                    val newStop = byStop && (i == 0 || o.stops().flatten()[i - 1].stopKey() != st.stopKey())
+                    if (newStop) item(key = "p" + st.id) {
+                        Text(stopTitle(s, st), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
+                    }
                     item(key = "h" + st.id) {
                         Text(st.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     }
                     item(key = "g" + st.id) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            st.rooms.filter { it.id != current }.forEach { r -> RoomTile(o, r) { onPick(r.id) } }
+                            st.rooms.filter { it.id !in current }.forEach { r -> RoomTile(o, r) { onPick(r.id) } }
                         }
                     }
                 }
@@ -853,12 +884,13 @@ private fun RoomPickerDialog(o: Occasion, current: String, onDismiss: () -> Unit
 
 /** Choose a room for a guest; if someone is already there, move in beside them or swap places with one of them. */
 @Composable
-internal fun MoveGuest(o: Occasion, g: Guest, onDone: () -> Unit) {
+internal fun MoveGuest(o: Occasion, g: Guest, at: Stay? = null, onDone: () -> Unit) {
     val s = S
     var target by remember { mutableStateOf<String?>(null) }
     val t = target
     if (t == null) {
-        RoomPickerDialog(o, current = g.roomId, onDismiss = onDone) { picked ->
+        RoomPickerDialog(o, current = o.roomsOf(g).map { it.second.id }.toSet(), onDismiss = onDone) { picked ->
+            // An empty room: moved there at that stop, or (another stop) the room is added to theirs.
             if (o.guestsIn(picked).isEmpty()) {
                 Stays.assign(o.id, listOf(g.id), picked)
                 onDone()
@@ -873,13 +905,15 @@ internal fun MoveGuest(o: Occasion, g: Guest, onDone: () -> Unit) {
     val (st, r) = found
     val others = o.guestsIn(t)
     val after = o.headcount(t) + g.count
-    val hasRoom = o.room(g.roomId) != null
+    // Swapping makes sense only with a room at this same stop.
+    val hasRoom = o.roomAt(g, st) != null
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(st.name + " · " + roomName(s, r)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (hasRoom) Text(s.swapHelp, style = MaterialTheme.typography.bodyMedium)
+                else if (o.roomsOf(g).isNotEmpty()) Text(s.addsRoomHelp, style = MaterialTheme.typography.bodyMedium)
                 Text(
                     s.roomWillBe(after, r.capacity),
                     style = MaterialTheme.typography.bodySmall,
@@ -887,7 +921,7 @@ internal fun MoveGuest(o: Occasion, g: Guest, onDone: () -> Unit) {
                 )
                 if (hasRoom) others.forEach { other ->
                     OutlinedButton(
-                        onClick = { Stays.swap(o.id, g.id, other.id); onDone() },
+                        onClick = { Stays.swap(o.id, g.id, other.id, t); onDone() },
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -899,7 +933,9 @@ internal fun MoveGuest(o: Occasion, g: Guest, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { Stays.assign(o.id, listOf(g.id), t); onDone() }) { Text(s.moveTo(roomName(s, r))) }
+            TextButton(onClick = { Stays.assign(o.id, listOf(g.id), t); onDone() }) {
+                Text(if (!hasRoom && o.roomsOf(g).isNotEmpty()) s.addsRoom(roomName(s, r)) else s.moveTo(roomName(s, r)))
+            }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(s.cancel) } },
     )
@@ -907,18 +943,33 @@ internal fun MoveGuest(o: Occasion, g: Guest, onDone: () -> Unit) {
 
 /** Puts guests without a room into rooms with space, in list order, after showing who goes where. */
 @Composable
-internal fun AutoFillDialog(o: Occasion, onDone: () -> Unit) {
+internal fun AutoFillDialog(o: Occasion, stopOf: Stay? = null, onDone: () -> Unit) {
     val s = S
     var only by remember { mutableStateOf<String?>(null) }
-    val waiting = o.waitingGuests()
-    val plan = remember(o, only) { Stays.autoFill(o, waiting.map { it.id }, only?.let { setOf(it) }) }
+    // With stops, rooms are filled one stop at a time: the given one, or the first that still needs rooms.
+    val stops = o.stops().filter { stop -> stop.any { it.rooms.isNotEmpty() } }
+    var stopIndex by remember {
+        mutableIntStateOf(
+            stopOf?.let { st -> stops.indexOfFirst { stop -> stop.any { it.id == st.id } } }?.takeIf { it >= 0 }
+                ?: stops.indexOfFirst { stop -> o.waitingFor(stop.first()).isNotEmpty() }.coerceAtLeast(0),
+        )
+    }
+    val stop = if (stops.size > 1) stops.getOrNull(stopIndex) else null
+    val waiting = if (stop != null) o.waitingFor(stop.first()) else o.waitingGuests()
+    val placeIds = only?.let { setOf(it) } ?: stop?.map { it.id }?.toSet()
+    val plan = remember(o, only, stopIndex) { Stays.autoFill(o, waiting.map { it.id }, placeIds) }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(s.autoFill) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(s.autoFillHelp, style = MaterialTheme.typography.bodySmall)
-                val withRooms = o.stays.filter { it.rooms.isNotEmpty() }
+                if (stops.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    stops.forEachIndexed { i, st ->
+                        FilterChip(selected = i == stopIndex, onClick = { stopIndex = i; only = null }, label = { Text(stopTitle(s, st.first()), maxLines = 1) })
+                    }
+                }
+                val withRooms = (stop ?: o.stays).filter { it.rooms.isNotEmpty() }
                 if (withRooms.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = only == null, onClick = { only = null }, label = { Text(s.allPlaces) })
                     withRooms.forEach { st -> FilterChip(selected = only == st.id, onClick = { only = st.id }, label = { Text(st.name) }) }
