@@ -102,8 +102,18 @@ object Stays {
         o.copy(guests = o.guests.map { if (it.id == guestId) it.copy(arrived = arrived, updatedAt = now()) else it })
     }
 
+    /** Removes a guest or yatri everywhere: rooms, seats and kurta go with them, and nobody stays their coach leader. */
     fun deleteGuest(occId: String, guestId: String) = Repo.update(occId) { o ->
-        o.copy(guests = o.guests.filter { it.id != guestId }, deleted = o.deleted + guestId)
+        val t = now()
+        o.copy(
+            guests = o.guests.filter { it.id != guestId },
+            events = o.events.map { e ->
+                val j = e.journey
+                if (j == null || guestId !in j.leaders.values) e
+                else e.copy(journey = j.copy(leaders = j.leaders.filterValues { it != guestId }), updatedAt = t)
+            },
+            deleted = o.deleted + guestId,
+        )
     }
 
     /** A guest from someone already in the People list (same name and number). */

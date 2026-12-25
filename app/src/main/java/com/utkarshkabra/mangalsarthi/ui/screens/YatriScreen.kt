@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Train
@@ -62,6 +63,7 @@ import com.utkarshkabra.mangalsarthi.data.Yatris
 import com.utkarshkabra.mangalsarthi.i18n.*
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
+import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
@@ -80,6 +82,7 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
     // A room for one leg of the yatra: the room picker shows only the hotels of that stop.
     var roomFor by remember { mutableStateOf<com.utkarshkabra.mangalsarthi.data.Stay?>(null) }
     var roomAnywhere by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val rides = Journeys.of(o)
     val stays = o.roomsOf(g)
 
@@ -89,7 +92,10 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                 g.name,
                 subtitle = listOfNotNull(if (g.no > 0) s.memberNo(g.no) else null, g.nameEn.ifBlank { null }).joinToString(" · "),
                 onBack = { nav.popBackStack() },
-                actions = { if (canEdit) IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, contentDescription = s.editYatri) } },
+                actions = {
+                    if (canEdit) IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, contentDescription = s.editYatri) }
+                    if (canEdit) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = s.delete) }
+                },
             )
         },
     ) { pad ->
@@ -160,7 +166,12 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
     }
     roomFor?.let { st -> MoveGuest(o, g, at = st) { roomFor = null } }
     if (roomAnywhere) MoveGuest(o, g) { roomAnywhere = false }
-    if (editing) YatriDialog(g) { changed -> changed?.let { c -> Yatris.update(o.id, g.id) { c } }; editing = false }
+    if (editing) YatriDialog(g, onDelete = { editing = false; confirmDelete = true }) { changed -> changed?.let { c -> Yatris.update(o.id, g.id) { c } }; editing = false }
+    if (confirmDelete) ConfirmDelete(g.name, onConfirm = {
+        confirmDelete = false
+        Stays.deleteGuest(o.id, g.id)
+        nav.popBackStack()
+    }, onDismiss = { confirmDelete = false })
     seatFor?.let { e -> TicketDialog(e, g.ticket(e.id)) { result, clear ->
         if (clear) Yatris.setTicket(o.id, g.id, e.id, null) else if (result != null) Yatris.setTicket(o.id, g.id, e.id, result)
         seatFor = null
@@ -223,7 +234,7 @@ fun KurtaPicker(g: Guest, canEdit: Boolean, onChange: (String, Boolean) -> Unit)
 
 /** Name, member number, mobile, M/F, age and group. Null when cancelled. */
 @Composable
-private fun YatriDialog(g: Guest, onDone: (Guest?) -> Unit) {
+private fun YatriDialog(g: Guest, onDelete: () -> Unit, onDone: (Guest?) -> Unit) {
     val s = S
     var en by remember { mutableStateOf(g.nameEn.ifBlank { g.name }) }
     var no by remember { mutableStateOf(if (g.no > 0) g.no.toString() else "") }
@@ -256,6 +267,7 @@ private fun YatriDialog(g: Guest, onDone: (Guest?) -> Unit) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
+                TextButton(onClick = onDelete) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
