@@ -75,6 +75,8 @@ object ReminderScheduler {
                 if (d.status == "ok") continue
                 val mine = me != null && me.id in d.personIds
                 if (!mine && !digest) continue
+                // सेवा पारी turns remind only the people sitting in them, not the organiser for every turn.
+                if (!mine && e.seva != null) continue
                 val loud = mine && (d.loud || d.id in loudHere)
                 val time = d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
                 for (day in d.days()) {

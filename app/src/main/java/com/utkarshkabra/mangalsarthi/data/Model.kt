@@ -42,6 +42,8 @@ data class Occasion(
     @SerialName("gs") val guests: List<Guest> = emptyList(),
     /** What kind of plan this is: [YATRA] for a yatra, blank for any other aayojan. */
     @SerialName("ky") val kind: String = "",
+    /** The organiser said this yatra needs no सेवा पारी: the "add" badge is not shown. */
+    @SerialName("nsv") val noSeva: Boolean = false,
 ) {
     companion object {
         const val YATRA = "yatra"
@@ -146,6 +148,12 @@ data class Occasion(
     }
 
     fun allDuties(): List<Pair<Event, Duty>> = events.flatMap { e -> e.duties.map { e to it } }
+
+    /** Duties other than सेवा पारी turns: the work lists, day plans and counts use these. */
+    fun workDuties(): List<Pair<Event, Duty>> = events.filter { it.seva == null }.flatMap { e -> e.duties.map { e to it } }
+
+    /** The सेवा पारी of a yatra (Ramayan path, bhajan), each an event whose duties are its turns. */
+    fun sevas(): List<Event> = events.filter { it.seva != null }.sortedWith(compareBy({ it.date }, { it.time }, { it.name }))
 }
 
 @Serializable
@@ -161,6 +169,8 @@ data class Event(
     @SerialName("k") val duties: List<Duty> = emptyList(),
     /** A train or bus ride, with its stations. Its food stops are duties of this event (see [Duty.stopId]). */
     @SerialName("jy") val journey: Journey? = null,
+    /** A सेवा पारी: a seva kept going in turns (each duty is one turn, with [Duty.endTime]). */
+    @SerialName("sv") val seva: Seva? = null,
 ) {
     fun localDate(): LocalDate? = Dates.parseDate(date)
     fun localTime(): LocalTime? = Dates.parseTime(time)
@@ -193,6 +203,8 @@ data class Duty(
     @SerialName("sp") val stopId: String = "",
     /** "" still to do, [Duty.DONE] done, [Duty.CHECK] needs checking. */
     @SerialName("st") val status: String = "",
+    /** When a सेवा पारी turn ends ("HH:mm"); earlier than [time] means the next day. */
+    @SerialName("t2") val endTime: String = "",
 ) {
     companion object {
         const val DONE = "ok"
@@ -214,6 +226,18 @@ data class Duty(
         return out
     }
 }
+
+/**
+ * A seva kept going in turns, like a 24-hour अखंड रामायण पाठ or bhajan. It starts at its event's date and time
+ * and runs to [endDate] [endTime], in turns of [turnMin] minutes, with [need] people sitting in each turn.
+ */
+@Serializable
+data class Seva(
+    @SerialName("m") val turnMin: Int = 120,
+    @SerialName("n") val need: Int = 1,
+    @SerialName("ed") val endDate: String = "",
+    @SerialName("et") val endTime: String = "",
+)
 
 @Serializable
 data class Person(
