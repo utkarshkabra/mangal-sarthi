@@ -77,7 +77,7 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
     val canEdit = o.canEdit(profile.phone)
     var editing by remember { mutableStateOf(false) }
     var seatFor by remember { mutableStateOf<Event?>(null) }
-    // A room for one leg of the yatra: the picker shows only that stop's hotels.
+    // A room for one leg of the yatra: the room picker shows only the hotels of that stop.
     var roomFor by remember { mutableStateOf<com.utkarshkabra.mangalsarthi.data.Stay?>(null) }
     var roomAnywhere by remember { mutableStateOf(false) }
     val rides = Journeys.of(o)
