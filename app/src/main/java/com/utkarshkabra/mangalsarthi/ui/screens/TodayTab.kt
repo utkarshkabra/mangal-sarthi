@@ -141,7 +141,8 @@ fun TodayTab(
 ) {
     val s = S
     val today = LocalDate.now()
-    val all = o.allDuties()
+    // सेवा पारी turns have their own row; the counts here are the regular work.
+    val all = o.workDuties()
     val filled = all.count { it.second.personIds.isNotEmpty() }
     val noOne = all.size - filled
     val noNumber = o.people.count { it.phone.isBlank() }

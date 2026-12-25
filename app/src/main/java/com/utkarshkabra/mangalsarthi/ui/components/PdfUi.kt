@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -107,6 +108,10 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfGroupsHelp
 import com.utkarshkabra.mangalsarthi.i18n.pdfKurtaHelp
 import com.utkarshkabra.mangalsarthi.i18n.pdfYatris
 import com.utkarshkabra.mangalsarthi.i18n.pdfYatrisHelp
+import com.utkarshkabra.mangalsarthi.i18n.pdfSeva
+import com.utkarshkabra.mangalsarthi.i18n.pdfSevaHelp
+import com.utkarshkabra.mangalsarthi.i18n.pdfSevaPeople
+import com.utkarshkabra.mangalsarthi.i18n.pdfSevaPeopleHelp
 import com.utkarshkabra.mangalsarthi.share.FreshPdf
 import com.utkarshkabra.mangalsarthi.share.PlanPdf
 import com.utkarshkabra.mangalsarthi.ui.theme.LocalSkin
@@ -298,6 +303,12 @@ fun PdfSheet(o: Occasion, make: PdfMaker, onDismiss: () -> Unit) {
                 }
                 if (o.guests.any { it.no > 0 || it.tickets.isNotEmpty() }) {
                     PdfChoice(Icons.Default.FormatListNumbered, s.pdfYatris, s.pdfYatrisHelp, Color(0xFF283593)) { pick(PlanPdf.Kind.YATRIS, null) }
+                }
+                // सेवा पारी: every seva turn by turn, and everyone's turns.
+                if (o.sevas().isNotEmpty()) {
+                    PdfChoice(Icons.Default.SelfImprovement, s.pdfSeva, s.pdfSevaHelp, Color(0xFFAD1457)) { pick(PlanPdf.Kind.SEVA, null) }
+                    if (o.sevas().any { e -> e.duties.any { it.personIds.isNotEmpty() } })
+                        PdfChoice(Icons.Default.Groups, s.pdfSevaPeople, s.pdfSevaPeopleHelp, Color(0xFF6A1B9A)) { pick(PlanPdf.Kind.SEVA_PEOPLE, null) }
                 }
             } else {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

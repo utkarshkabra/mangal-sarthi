@@ -351,7 +351,7 @@ private fun OccasionCard(o: Occasion, myPhone: String, yatra: Boolean = false, o
                 Pill(s.yatraPlan, icon = Icons.Default.Train)
                 if (o.guests.isNotEmpty()) Pill(s.yatris + " " + o.guests.sumOf { it.count })
             } else Pill(s.eventsCount(o.events.count { !it.general }))
-            Pill(s.dutiesCount(o.allDuties().size))
+            Pill(s.dutiesCount(o.workDuties().size))
             Pill(
                 when (role) {
                     2 -> s.roleOrganizer
