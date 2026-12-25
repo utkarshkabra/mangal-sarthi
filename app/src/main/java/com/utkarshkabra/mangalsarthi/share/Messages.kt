@@ -64,8 +64,9 @@ object Messages {
     fun timeOf(e: Event, d: Duty): LocalTime? =
         d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
 
+    /** A day's duties for the day plan; सेवा पारी turns are left out (they have their own schedule). */
     fun dutiesOn(o: Occasion, day: LocalDate, beforeHour: Int?): List<Triple<Event, Duty, LocalTime?>> =
-        o.allDuties()
+        o.workDuties()
             .filter { (_, d) -> day in d.days() }
             .map { (e, d) -> Triple(e, d, timeOf(e, d)) }
             .filter { (_, _, t) -> if (beforeHour == null) true else t != null && t.hour < beforeHour }

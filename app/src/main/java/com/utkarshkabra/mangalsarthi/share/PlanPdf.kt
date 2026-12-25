@@ -64,6 +64,7 @@ import com.utkarshkabra.mangalsarthi.i18n.roomLabel
 import com.utkarshkabra.mangalsarthi.i18n.slipsCut
 import com.utkarshkabra.mangalsarthi.i18n.slipsPdf
 import com.utkarshkabra.mangalsarthi.data.Stays
+import com.utkarshkabra.mangalsarthi.data.Sevas
 import com.utkarshkabra.mangalsarthi.data.Dates
 import com.utkarshkabra.mangalsarthi.data.Stay
 import com.utkarshkabra.mangalsarthi.ui.theme.Skin
@@ -77,7 +78,7 @@ import java.time.LocalTime
  */
 object PlanPdf {
     /** ROOM_SLIPS takes a scope in place of a person: null for every room, "s:<place id>" or "r:<room id>". */
-    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS, COACHES, GROUPS, KURTA, YATRIS }
+    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS, COACHES, GROUPS, KURTA, YATRIS, SEVA, SEVA_PEOPLE }
 
     class Result(val file: File, val uri: Uri, val pages: Int, val title: String)
 
@@ -94,6 +95,8 @@ object PlanPdf {
         Kind.GROUPS -> s.pdfGroups
         Kind.KURTA -> s.kurtaListTitle
         Kind.YATRIS -> s.pdfYatris
+        Kind.SEVA -> personId?.let { id -> o.events.firstOrNull { it.id == id } }?.let { s.pdfSeva + " · " + it.name } ?: s.pdfSeva
+        Kind.SEVA_PEOPLE -> s.pdfSevaPeople
     }
 
     fun make(context: Context, o: Occasion, kind: Kind, s: Strings, skin: Skin, personId: String? = null): Result {
@@ -128,7 +131,61 @@ object PlanPdf {
             Kind.GROUPS -> groups(w, o, s)
             Kind.KURTA -> kurta(w, o, s)
             Kind.YATRIS -> yatris(w, o, s)
+            Kind.SEVA -> seva(w, o, s, personId)
+            Kind.SEVA_PEOPLE -> sevaPeople(w, o, s)
         }
+    }
+
+    // ---------- सेवा पारी ----------
+
+    private fun turnRange(e: Event, d: Duty, s: Strings): String {
+        val a = Sevas.turnStart(d) ?: return ""
+        val b = Sevas.turnEnd(e, d) ?: return Fmt.time(a.toLocalTime(), s)
+        return Fmt.time(a.toLocalTime(), s) + " – " + Fmt.time(b.toLocalTime(), s)
+    }
+
+    /** Each seva (or the one given), day by day and turn by turn; turns short of people get lines to write names. */
+    private fun seva(w: Writer, o: Occasion, s: Strings, eventId: String?) {
+        val list = o.sevas().filter { eventId == null || it.id == eventId }
+        list.forEachIndexed { i, e ->
+            if (i > 0) w.newPage()
+            val sv = e.seva ?: return@forEachIndexed
+            val len = if (sv.turnMin % 60 == 0) s.sevaHours(sv.turnMin / 60) else s.sevaMinutesLabel(sv.turnMin)
+            w.section(e.name, e.venue)
+            w.note(s.sevaEvery(len, sv.need) + " · " + s.sevaFilled(e.duties.size - Sevas.short(e).size, e.duties.size))
+            val cols = listOf(Col(s.colTurn, 1.5f), Col(s.colSevaPeople, 3.0f), Col(s.pdfColMobile, 1.7f))
+            for ((day, turns) in Sevas.turnsOf(e).groupBy { Sevas.turnStart(it)?.toLocalDate() }) {
+                w.heading(day?.let { Fmt.dayLong(it, s) } ?: s.pdfNoDate, "")
+                w.table(cols, turns.map { d ->
+                    val people = d.personIds.mapNotNull { o.person(it) }
+                    val blanks = List((sv.need - people.size).coerceAtLeast(0)) { "____________" }
+                    listOf(
+                        Cell(turnRange(e, d, s), bold = true),
+                        Cell((people.map { it.name } + blanks).joinToString("\n"), warn = people.isEmpty()),
+                        Cell((people.map { Phones.pretty(it.phone).ifBlank { "—" } } + blanks.map { "" }).joinToString("\n")),
+                    )
+                })
+            }
+        }
+    }
+
+    /** Everyone who sits in a सेवा पारी, with all their turns in time order. */
+    private fun sevaPeople(w: Writer, o: Occasion, s: Strings) {
+        val turns = o.sevas().flatMap { e -> e.duties.map { e to it } }.sortedBy { Sevas.turnStart(it.second) }
+        val byPerson = o.people.mapNotNull { p ->
+            val mine = turns.filter { p.id in it.second.personIds }
+            if (mine.isEmpty()) null else p to mine
+        }.sortedBy { it.first.name }
+        val cols = listOf(Col(s.pdfColName, 1.9f), Col(s.pdfColMobile, 1.3f), Col(s.colSeva, 3.6f))
+        w.table(cols, byPerson.map { (p, mine) ->
+            listOf(
+                Cell(p.name, bold = true),
+                Cell(Phones.pretty(p.phone).ifBlank { "—" }),
+                Cell(mine.joinToString("\n") { (e, d) ->
+                    e.name + " · " + (Sevas.turnStart(d)?.let { Fmt.dateShort(it.toLocalDate(), s) } ?: "") + " " + turnRange(e, d, s)
+                }),
+            )
+        })
     }
 
     // ---------- Yatra lists ----------
@@ -278,7 +335,7 @@ object PlanPdf {
     // ---------- The four reports ----------
 
     private fun program(w: Writer, o: Occasion, s: Strings) {
-        w.note(s.pdfSummary(o.events.size, o.allDuties().size, o.people.size))
+        w.note(s.pdfSummary(o.events.count { it.seva == null }, o.workDuties().size, o.people.size))
         val cols = listOf(Col(s.pdfColTime, 1.25f), Col(s.pdfColDuty, 2.3f), Col(s.pdfColTeam, 2.2f), Col(s.pdfColSamagri, 2.2f))
         val (general, dated, undated) = eventGroups(o)
         fun events(list: List<Event>) {
@@ -309,9 +366,9 @@ object PlanPdf {
     }
 
     private fun byDuty(w: Writer, o: Occasion, s: Strings) {
-        w.note(s.pdfSummary(o.events.size, o.allDuties().size, o.people.size))
+        w.note(s.pdfSummary(o.events.count { it.seva == null }, o.workDuties().size, o.people.size))
         val cols = listOf(Col("", 0.32f, checkbox = true), Col(s.pdfColTime, 1.15f), Col(s.pdfColDuty, 2.3f), Col(s.pdfColTeam, 2.6f), Col(s.pdfColSamagri, 2.0f))
-        val all = o.allDuties()
+        val all = o.workDuties()
         val daily = all.filter { (e, d) -> d.days().size > 1 || (d.startDate() == null && e.localDate() == null && e.general) }
         val byDay = all.filter { it !in daily && (it.second.startDate() ?: it.first.localDate()) != null }
             .groupBy { (e, d) -> d.startDate() ?: e.localDate()!! }.toSortedMap()
@@ -427,10 +484,12 @@ object PlanPdf {
 
     private fun eventGroups(o: Occasion): Triple<List<Event>, Map<LocalDate, List<Event>>, List<Event>> {
         val byTime = compareBy<Event>({ it.localTime() ?: LocalTime.MAX }, { it.name })
-        val general = o.events.filter { it.general }.sortedWith(byTime)
-        val dated = o.events.filter { !it.general && it.localDate() != null }.groupBy { it.localDate()!! }.toSortedMap()
+        // सेवा पारी have their own PDF.
+        val events = o.events.filter { it.seva == null }
+        val general = events.filter { it.general }.sortedWith(byTime)
+        val dated = events.filter { !it.general && it.localDate() != null }.groupBy { it.localDate()!! }.toSortedMap()
             .mapValues { (_, v) -> v.sortedWith(byTime) }
-        val undated = o.events.filter { !it.general && it.localDate() == null }.sortedWith(byTime)
+        val undated = events.filter { !it.general && it.localDate() == null }.sortedWith(byTime)
         return Triple(general, dated, undated)
     }
 
