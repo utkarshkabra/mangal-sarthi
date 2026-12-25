@@ -19,7 +19,7 @@ object Stays {
         val roomIds = st.rooms.map { it.id }.toSet()
         o.copy(
             stays = o.stays.filter { it.id != stayId },
-            guests = o.guests.map { if (it.roomId in roomIds) it.copy(roomId = "", updatedAt = now()) else it },
+            guests = withoutRooms(o.guests, roomIds),
             deleted = o.deleted + stayId + roomIds,
         )
     }
@@ -51,7 +51,7 @@ object Stays {
     fun deleteRoom(occId: String, stayId: String, roomId: String) = Repo.update(occId) { o ->
         o.copy(
             stays = o.stays.map { st -> if (st.id == stayId) st.copy(rooms = st.rooms.filter { it.id != roomId }) else st },
-            guests = o.guests.map { if (it.roomId == roomId) it.copy(roomId = "", updatedAt = now()) else it },
+            guests = withoutRooms(o.guests, setOf(roomId)),
             deleted = o.deleted + roomId,
         )
     }
@@ -66,10 +66,36 @@ object Stays {
         o.copy(guests = all)
     }
 
-    /** Puts guests in a room (blank: back to the waiting list). */
+    /** Takes removed rooms off every guest who had them. */
+    private fun withoutRooms(guests: List<Guest>, roomIds: Set<String>): List<Guest> = guests.map { g ->
+        if (g.roomIds().none { it in roomIds }) g else g.withRooms(g.roomIds().filter { it !in roomIds }).copy(updatedAt = now())
+    }
+
+    /**
+     * The guest with room [roomId] at that room's stop: a room they had the same nights (or in the same city)
+     * is given up, their rooms at other stops of the yatra stay. Blank: no room anywhere.
+     */
+    fun placed(o: Occasion, g: Guest, roomId: String): Guest {
+        if (roomId.isBlank()) return g.withRooms(emptyList())
+        val (st, _) = o.room(roomId) ?: return g
+        val keep = o.roomsOf(g).filter { !it.first.clashesWith(st) }.map { it.second.id }
+        val ids = (keep + roomId).sortedBy { id -> o.stops().flatten().indexOfFirst { stay -> stay.rooms.any { it.id == id } } }
+        return g.withRooms(ids)
+    }
+
+    /** Puts guests in a room, at that room's stop only (blank: back to the waiting list everywhere). */
     fun assign(occId: String, guestIds: Collection<String>, roomId: String) = Repo.update(occId) { o ->
         val t = now()
-        o.copy(guests = o.guests.map { if (it.id in guestIds) it.copy(roomId = roomId, updatedAt = t) else it })
+        o.copy(guests = o.guests.map { if (it.id in guestIds) placed(o, it, roomId).copy(updatedAt = t) else it })
+    }
+
+    /** Takes a guest out of their room at the stop of place [stayId]; their rooms at other stops stay. */
+    fun unassign(occId: String, guestId: String, stayId: String) = Repo.update(occId) { o ->
+        val st = o.stay(stayId) ?: return@update o
+        val t = now()
+        o.copy(guests = o.guests.map { g ->
+            if (g.id != guestId) g else g.withRooms(o.roomsOf(g).filter { !it.first.clashesWith(st) }.map { it.second.id }).copy(updatedAt = t)
+        })
     }
 
     fun setArrived(occId: String, guestId: String, arrived: Boolean) = Repo.update(occId) { o ->
@@ -93,24 +119,82 @@ object Stays {
     fun matches(g: Guest, query: String): Boolean =
         HindiNames.matches(Person(g.id, g.name, nameEn = g.nameEn, phone = g.phone), query)
 
-    /** Two guests change rooms with each other. */
-    fun swap(occId: String, a: String, b: String) = Repo.update(occId) { o ->
+    /** Two guests change rooms with each other at the stop of room [roomId] (where [b] is now). */
+    fun swap(occId: String, a: String, b: String, roomId: String) = Repo.update(occId) { o ->
         val ga = o.guests.firstOrNull { it.id == a } ?: return@update o
         val gb = o.guests.firstOrNull { it.id == b } ?: return@update o
+        val (st, _) = o.room(roomId) ?: return@update o
+        val aRoom = o.roomAt(ga, st)?.second?.id
         val t = now()
         o.copy(guests = o.guests.map {
             when (it.id) {
-                a -> it.copy(roomId = gb.roomId, updatedAt = t)
-                b -> it.copy(roomId = ga.roomId, updatedAt = t)
+                a -> placed(o, it, roomId).copy(updatedAt = t)
+                b -> (if (aRoom != null) placed(o, it, aRoom)
+                      else it.withRooms(o.roomsOf(it).filter { p -> !p.first.clashesWith(st) }.map { p -> p.second.id })).copy(updatedAt = t)
                 else -> it
             }
         })
     }
 
-    /** Puts each guest in the room given for them (guest id to room id). */
+    /** Puts each guest in the room given for them (guest id to room id), each at that room's stop. */
     fun assignMany(occId: String, rooms: Map<String, String>) = Repo.update(occId) { o ->
         val t = now()
-        o.copy(guests = o.guests.map { g -> rooms[g.id]?.let { g.copy(roomId = it, updatedAt = t) } ?: g })
+        o.copy(guests = o.guests.map { g -> rooms[g.id]?.let { placed(o, g, it).copy(updatedAt = t) } ?: g })
+    }
+
+    /**
+     * "Same rooms as the last stop": people who shared a room at [from] go into one room together at [to],
+     * rooms in number order (a room that fits them exactly first). Only those still without a room at [to].
+     * A group that fits in no single room is split over rooms with space. Returns guest id to room id.
+     */
+    fun sameRoomsPlan(o: Occasion, from: List<Stay>, to: List<Stay>): Map<String, String> {
+        val target = to.firstOrNull() ?: return emptyMap()
+        val free = LinkedHashMap<String, Int>()
+        for (st in to) for (r in st.rooms.sortedWith(roomOrder)) free[r.id] = r.capacity - o.headcount(r.id)
+        val out = LinkedHashMap<String, String>()
+        for (st in from) for (r in st.rooms.sortedWith(roomOrder)) {
+            val group = o.guestsIn(r.id).filter { o.roomAt(it, target) == null && it.id !in out }
+            if (group.isEmpty()) continue
+            val size = group.sumOf { it.count }
+            val room = free.entries.firstOrNull { it.value == size }?.key ?: free.entries.firstOrNull { it.value >= size }?.key
+            if (room != null) {
+                group.forEach { out[it.id] = room }
+                free[room] = free.getValue(room) - size
+            } else for (g in group) {
+                val one = free.entries.firstOrNull { it.value >= g.count }?.key ?: continue
+                out[g.id] = one
+                free[one] = free.getValue(one) - g.count
+            }
+        }
+        return out
+    }
+
+    // ---------- Dates of a stop, from the trains and buses ----------
+
+    /** A night (or more) between two rides: where the last ride ends, that day, and the day the next one leaves. */
+    class RideGap(val place: String, val fromDate: String, val toDate: String)
+
+    /** Every gap of at least one night between rides, in travel order. */
+    fun rideGaps(o: Occasion): List<RideGap> {
+        val rides = Journeys.of(o)
+        val out = ArrayList<RideGap>()
+        for ((a, b) in rides.zipWithNext()) {
+            val last = a.journey?.stops?.lastOrNull() ?: continue
+            val reach = a.localDate()?.plusDays(last.day.toLong()) ?: continue
+            val leave = b.localDate() ?: continue
+            if (leave.isAfter(reach)) out += RideGap(last.name.trim(), Dates.fmt(reach), Dates.fmt(leave))
+        }
+        return out
+    }
+
+    /** The gap for a city typed on a place: where a ride ends at a station of that name. */
+    fun gapFor(o: Occasion, city: String): RideGap? {
+        val c = city.lowercase().filter { it.isLetterOrDigit() }
+        if (c.length < 3) return null
+        return rideGaps(o).firstOrNull { gap ->
+            val p = gap.place.lowercase().filter { it.isLetterOrDigit() }
+            p.isNotEmpty() && (p.contains(c) || c.contains(p))
+        }
     }
 
     /**
@@ -190,9 +274,9 @@ object Stays {
                 }
                 val existing = (item.existingId ?: item.newId).let { id -> all.firstOrNull { it.id == id } }
                 if (existing != null) {
+                    val withStays = o.copy(stays = stays)
                     all = all.map {
-                        if (it.id != existing.id) it else it.copy(
-                            roomId = roomId.ifEmpty { it.roomId },
+                        if (it.id != existing.id) it else (if (roomId.isNotEmpty()) placed(withStays, it, roomId) else it).copy(
                             phone = r.phone.ifEmpty { it.phone },
                             count = r.count,
                             from = r.from.ifEmpty { it.from },
@@ -216,7 +300,7 @@ object Stays {
 
     // ---------- The same guest entered more than once ----------
 
-    private fun sameKey(g: Guest) = Triple(g.name.lowercase().filterNot { it.isWhitespace() || it in ".,-'" }, Phones.normalize(g.phone), g.roomId)
+    private fun sameKey(g: Guest) = Triple(g.name.lowercase().filterNot { it.isWhitespace() || it in ".,-'" }, Phones.normalize(g.phone), g.roomIds().sorted().joinToString(","))
 
     /** Guests that look entered twice: same name, same mobile, same room. Each group is in list order, first one first. */
     fun duplicateGroups(o: Occasion): List<List<Guest>> =

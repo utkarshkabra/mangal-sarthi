@@ -51,20 +51,72 @@ data class Occasion(
 
     fun stay(id: String): Stay? = stays.firstOrNull { it.id == id }
 
-    /** The place and room for a room id. */
-    fun room(id: String): Pair<Stay, Room>? {
-        if (id.isBlank()) return null
-        for (s in stays) s.rooms.firstOrNull { it.id == id }?.let { return s to it }
-        return null
+    // Worked out once per version of the plan (an Occasion never changes), not on every screen redraw.
+    private val roomIndex: Map<String, Pair<Stay, Room>> by lazy {
+        val m = HashMap<String, Pair<Stay, Room>>()
+        for (s in stays) for (r in s.rooms) m.putIfAbsent(r.id, s to r)
+        m
+    }
+    private val stayOrder: Map<String, Int> by lazy {
+        val firsts = stops().flatten()
+        firsts.withIndex().associate { it.value.id to it.index }
+    }
+    private val guestById: Map<String, Guest> by lazy { guests.associateBy { it.id } }
+    private val guestRooms: Map<String, List<Pair<Stay, Room>>> by lazy { guests.associate { it.id to placesOf(it) } }
+    private val roomGuests: Map<String, List<Guest>> by lazy {
+        val m = HashMap<String, MutableList<Guest>>()
+        for (g in guests) for ((_, r) in roomsOf(g)) m.getOrPut(r.id) { ArrayList() } += g
+        m
     }
 
-    fun guestsIn(roomId: String): List<Guest> = guests.filter { it.roomId == roomId }
+    /** The place and room for a room id. */
+    fun room(id: String): Pair<Stay, Room>? = if (id.isBlank()) null else roomIndex[id]
+
+    /**
+     * Every room a guest has, one for each stop of a yatra, in travel order. A room left over from an older
+     * phone that clashes with another (two rooms the same night) is not counted: [Guest.roomId] wins.
+     */
+    fun roomsOf(g: Guest): List<Pair<Stay, Room>> = if (guestById[g.id] === g) guestRooms[g.id].orEmpty() else placesOf(g)
+
+    private fun placesOf(g: Guest): List<Pair<Stay, Room>> {
+        val out = ArrayList<Pair<Stay, Room>>()
+        for (id in g.roomIds()) {
+            val found = room(id) ?: continue
+            if (out.none { it.first.clashesWith(found.first) }) out += found
+        }
+        return out.sortedBy { stayOrder[it.first.id] ?: Int.MAX_VALUE }
+    }
+
+    /** The guest's room at the stop of place [st] (that place or another hotel the same nights), if any. */
+    fun roomAt(g: Guest, st: Stay): Pair<Stay, Room>? = roomsOf(g).firstOrNull { it.first.clashesWith(st) }
+
+    fun guestsIn(roomId: String): List<Guest> = roomGuests[roomId].orEmpty()
 
     /** How many people are staying in a room. */
-    fun headcount(roomId: String): Int = guests.filter { it.roomId == roomId }.sumOf { it.count }
+    fun headcount(roomId: String): Int = roomGuests[roomId]?.sumOf { it.count } ?: 0
 
-    /** Guests not yet given a room (including those whose room was removed). */
-    fun waitingGuests(): List<Guest> = guests.filter { room(it.roomId) == null }
+    /** Guests with no room at all (including those whose room was removed). */
+    fun waitingGuests(): List<Guest> = guests.filter { roomsOf(it).isEmpty() }
+
+    /** Guests with no room yet at the stop of place [st]. */
+    fun waitingFor(st: Stay): List<Guest> = guests.filter { roomAt(it, st) == null }
+
+    /**
+     * The stops of the trip: places with the same city and dates go together (two hotels in one city),
+     * in date order. Places with no city and no dates are one stop, so a plan without cities works as before.
+     */
+    fun stops(): List<List<Stay>> {
+        val groups = LinkedHashMap<String, MutableList<Stay>>()
+        for (st in stays) groups.getOrPut(st.stopKey()) { ArrayList() } += st
+        return groups.values.sortedWith(compareBy({ it.first().fromDate.ifBlank { "9999" } }, { it.first().toDate })).map { it.toList() }
+    }
+
+    /** Guests who still need a room somewhere: at any stop with rooms where they have none. */
+    fun missingRoom(): List<Guest> {
+        val withRooms = stops().filter { stop -> stop.any { it.rooms.isNotEmpty() } }
+        if (withRooms.size <= 1) return waitingGuests()
+        return guests.filter { g -> withRooms.any { stop -> roomAt(g, stop.first()) == null } }
+    }
 
     fun personByPhone(phone: String): Person? =
         if (phone.isBlank()) null else people.firstOrNull { it.phone == phone }
@@ -185,7 +237,37 @@ data class Stay(
     @SerialName("no") val notes: String = "",
     @SerialName("u") val updatedAt: Long = 0,
     @SerialName("rm") val rooms: List<Room> = emptyList(),
-)
+    /** The city or stop of a yatra ("उज्जैन"). Places with the same city and dates are one stop. */
+    @SerialName("ct") val city: String = "",
+    /** The first night here and the day of leaving ("2026-12-26", "2026-12-28"); blank when not known. */
+    @SerialName("d1") val fromDate: String = "",
+    @SerialName("d2") val toDate: String = "",
+) {
+    /** The nights spent here: from the first night to the night before leaving (one night if leaving is not set). */
+    fun nights(): Pair<LocalDate, LocalDate>? {
+        val a = Dates.parseDate(fromDate) ?: return null
+        val b = Dates.parseDate(toDate)?.minusDays(1)?.takeIf { !it.isBefore(a) } ?: a
+        return a to b
+    }
+
+    /** The city as compared: no case, spaces or dots ("Ujjain", "ujjain ", "उज्जैन" stay apart only by script). */
+    fun cityKey(): String = city.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Places with the same key are one stop. */
+    fun stopKey(): String = cityKey() + "|" + fromDate + "|" + toDate
+
+    /**
+     * A yatri can have only one room among places that clash: the same nights when both have dates,
+     * otherwise the same city (two places with no city are one stop too).
+     */
+    fun clashesWith(other: Stay): Boolean {
+        if (id == other.id) return true
+        val a = nights()
+        val b = other.nights()
+        if (a != null && b != null) return !a.second.isBefore(b.first) && !b.second.isBefore(a.first)
+        return cityKey() == other.cityKey()
+    }
+}
 
 /** One room (or hall) at a place. Only the name and how many people fit are needed; the rest is optional. */
 @Serializable
@@ -233,8 +315,19 @@ data class Guest(
     @SerialName("tg") val tags: List<String> = emptyList(),
     /** Only the LAST 4 digits of the yatri's Aadhaar, to match their ID card. The full number is never kept. */
     @SerialName("a4") val aadhaar4: String = "",
+    /** Rooms at the yatra's other stops. [roomId] stays the first one, so older app versions still show a room. */
+    @SerialName("rx") val moreRooms: List<String> = emptyList(),
 ) {
     fun ticket(rideId: String): Ticket? = tickets.firstOrNull { it.rideId == rideId }
+
+    /** Every room id this guest was given (some may since have been removed). */
+    fun roomIds(): List<String> = (listOf(roomId) + moreRooms).filter { it.isNotBlank() }.distinct()
+
+    /** The same guest with exactly these rooms. */
+    fun withRooms(ids: List<String>): Guest {
+        val clean = ids.filter { it.isNotBlank() }.distinct()
+        return copy(roomId = clean.firstOrNull().orEmpty(), moreRooms = clean.drop(1))
+    }
 
     companion object {
         /** Keeps only the last 4 digits of whatever was typed or pasted (a full Aadhaar number too). */
