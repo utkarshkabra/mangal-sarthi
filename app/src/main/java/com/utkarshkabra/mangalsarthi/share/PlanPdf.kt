@@ -77,8 +77,11 @@ import java.time.LocalTime
  * each person's duties, and the contact list. Each one is made fresh from the plan as it is now.
  */
 object PlanPdf {
-    /** ROOM_SLIPS takes a scope in place of a person: null for every room, "s:<place id>" or "r:<room id>". */
-    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS, COACHES, GROUPS, KURTA, YATRIS, SEVA, SEVA_PEOPLE }
+    /**
+     * ROOM_SLIPS takes a scope in place of a person: null for every room, "s:<place id>" or "r:<room id>".
+     * STAY_LIST takes a [StayList.Choice], encoded.
+     */
+    enum class Kind { PROGRAM, BY_DUTY, BY_PERSON, CONTACTS, ROOM_SLIPS, COACHES, GROUPS, KURTA, YATRIS, SEVA, SEVA_PEOPLE, STAY_LIST }
 
     class Result(val file: File, val uri: Uri, val pages: Int, val title: String)
 
@@ -97,6 +100,10 @@ object PlanPdf {
         Kind.YATRIS -> s.pdfYatris
         Kind.SEVA -> personId?.let { id -> o.events.firstOrNull { it.id == id } }?.let { s.pdfSeva + " · " + it.name } ?: s.pdfSeva
         Kind.SEVA_PEOPLE -> s.pdfSevaPeople
+        Kind.STAY_LIST -> StayList.decode(personId).let { ch ->
+            val where = o.stay(ch.hotel)?.name ?: StayList.cities(o).firstOrNull { c -> c.any { it.id == ch.stopOf } }?.let { c -> c.first().city.trim().ifBlank { c.first().name } }
+            listOfNotNull(s.stayListPdf, where).joinToString(" · ")
+        }
     }
 
     fun make(context: Context, o: Occasion, kind: Kind, s: Strings, skin: Skin, personId: String? = null): Result {
@@ -133,6 +140,87 @@ object PlanPdf {
             Kind.YATRIS -> yatris(w, o, s)
             Kind.SEVA -> seva(w, o, s, personId)
             Kind.SEVA_PEOPLE -> sevaPeople(w, o, s)
+            Kind.STAY_LIST -> stayList(w, o, s, StayList.decode(personId))
+        }
+    }
+
+    // ---------- ठहरने की सूची ----------
+
+    /** Everyone staying in each city (a new page per city), hotel by hotel or as one list, in the order chosen. */
+    private fun stayList(w: Writer, o: Occasion, s: Strings, ch: StayList.Choice) {
+        val hotel = o.stay(ch.hotel)
+        val cities = if (hotel != null) listOf(listOf(hotel))
+            else StayList.cities(o).let { all -> all.filter { c -> c.any { it.id == ch.stopOf } }.ifEmpty { all } }
+        val waiting = cities.map { c -> if (hotel != null) emptyList() else StayList.waiting(o, c) }
+        val everyone = cities.flatMapIndexed { i, c -> c.flatMap { StayList.rowsOf(o, it) } + waiting[i] }.map { it.guest }
+        if (everyone.isEmpty()) { w.note(s.stayListNobody); return }
+
+        // A detail nobody has is left out of the whole PDF.
+        val hasNo = everyone.any { it.no > 0 }
+        val hasPhone = everyone.any { it.phone.isNotBlank() }
+        val hasCount = everyone.any { it.count > 1 }
+        val hasMf = everyone.any { mf(it).isNotBlank() }
+        val hasGroup = everyone.any { it.through.isNotBlank() }
+        val hasFrom = everyone.any { it.from.isNotBlank() }
+        fun cols(withRoom: Boolean) = listOfNotNull(
+            if (ch.tick) Col("", 0.42f, checkbox = true) else null,
+            Col(s.colNo, 0.62f),
+            if (hasNo) Col("#", 0.62f) else null,
+            Col(s.pdfColName, 2.4f),
+            if (withRoom) Col(s.colRoom, if (ch.flat) 1.6f else 0.95f) else null,
+            if (hasPhone) Col(s.pdfColMobile, 1.7f) else null,
+            if (hasCount) Col(s.stayListColPeople, 0.68f) else null,
+            if (hasMf) Col(s.colMF, 0.72f) else null,
+            if (hasGroup) Col(s.colGroup, 1.15f) else null,
+            if (hasFrom) Col(s.stayListColFrom, 1.15f) else null,
+        )
+        fun table(rows: List<StayList.Row>, firstNo: Int, withRoom: Boolean) {
+            w.table(cols(withRoom), StayList.sorted(rows, ch.sort).mapIndexed { i, r ->
+                val g = r.guest
+                listOfNotNull(
+                    if (ch.tick) Cell("") else null,
+                    Cell((firstNo + i).toString()),
+                    if (hasNo) Cell(if (g.no > 0) g.no.toString() else "") else null,
+                    Cell(g.name, g.nameEn.takeIf { it.isNotBlank() && it != g.name }.orEmpty(), bold = true),
+                    if (withRoom) Cell(r.room?.name.orEmpty(), listOf(r.room?.floor.orEmpty(), if (ch.flat) r.stay?.name.orEmpty() else "").filter { it.isNotBlank() }.joinToString(" · "), bold = true) else null,
+                    if (hasPhone) Cell(Phones.pretty(g.phone).ifBlank { "—" }) else null,
+                    if (hasCount) Cell(g.count.toString()) else null,
+                    if (hasMf) Cell(mf(g)) else null,
+                    if (hasGroup) Cell(g.through) else null,
+                    if (hasFrom) Cell(g.from) else null,
+                )
+            })
+        }
+        fun incharge(st: Stay) = if (st.inchargeName.isBlank() && st.inchargePhone.isBlank()) ""
+            else (s.inchargeShort + ": " + st.inchargeName + "  " + Phones.pretty(st.inchargePhone)).trim()
+        fun hotelHeading(st: Stay, rows: List<StayList.Row>, withDates: Boolean) = w.heading(
+            st.name,
+            listOf(s.roomsCount(st.rooms.size), s.pdfPeopleCount(rows.sumOf { it.guest.count }), if (withDates) StayList.dates(s, st) else "").filter { it.isNotBlank() }.joinToString("  ·  "),
+            listOf(st.address, incharge(st)).filter { it.isNotBlank() }.joinToString("  ·  "),
+        )
+
+        cities.forEachIndexed { i, city ->
+            if (i > 0) w.newPage()
+            val perHotel = city.map { it to StayList.rowsOf(o, it) }
+            val staying = perHotel.flatMap { it.second }
+            // A city heading where a city is written; a wedding's hotels just follow one another.
+            val named = city.first().city.isNotBlank()
+            if (named || (ch.flat && city.size > 1)) w.section(StayList.cityTitle(s, city), s.pdfPeopleCount(staying.sumOf { it.guest.count }))
+            w.note(s.stayListSortedBy(s.stayListSort(ch.sort)))
+            var no = 1
+            if (ch.flat && city.size > 1) {
+                perHotel.forEach { (st, rows) -> hotelHeading(st, rows, withDates = false) }
+                if (staying.isEmpty()) w.note(s.stayListNobody) else table(staying, no, withRoom = true)
+                no += staying.size
+            } else perHotel.forEach { (st, rows) ->
+                hotelHeading(st, rows, withDates = true)
+                if (rows.isEmpty()) w.note(s.stayListNobody) else table(rows, no, withRoom = true)
+                no += rows.size
+            }
+            if (waiting[i].isNotEmpty()) {
+                w.heading(s.stayListNoRoom(), s.pdfPeopleCount(waiting[i].sumOf { it.guest.count }))
+                table(waiting[i], no, withRoom = false)
+            }
         }
     }
 
