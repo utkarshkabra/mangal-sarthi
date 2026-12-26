@@ -226,7 +226,7 @@ fun AddGuestScreen(nav: NavController, occId: String, roomId: String) {
                     SearchPill(query, { query = it }, s.search, Modifier.padding(12.dp))
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(o.people.filter { HindiNames.matches(it, query) }.sortedBy { it.name }, key = { it.id }) { p ->
-                            val asGuest = if (p.phone.isBlank()) null else o.guests.firstOrNull { it.phone == p.phone }
+                            val asGuest = com.utkarshkabra.mangalsarthi.data.Links.of(o).guestOrMate(p)
                             if (asGuest != null && target != null) {
                                 // Already a yatri: pick them to give this room (another stop's room stays, the same stop's moves).
                                 val here = o.roomsOf(asGuest).any { it.second.id == toRoom }
