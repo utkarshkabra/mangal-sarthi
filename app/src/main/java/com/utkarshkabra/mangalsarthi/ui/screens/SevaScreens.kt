@@ -42,6 +42,7 @@ import com.utkarshkabra.mangalsarthi.data.Duty
 import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Guest
 import com.utkarshkabra.mangalsarthi.data.HindiNames
+import com.utkarshkabra.mangalsarthi.data.Links
 import com.utkarshkabra.mangalsarthi.data.Occasion
 import com.utkarshkabra.mangalsarthi.data.Person
 import com.utkarshkabra.mangalsarthi.data.Phones
@@ -57,6 +58,8 @@ import com.utkarshkabra.mangalsarthi.ui.components.Avatar
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
+import com.utkarshkabra.mangalsarthi.ui.components.GiveDutyDialog
+import com.utkarshkabra.mangalsarthi.ui.components.TeamPicker
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.SearchPill
@@ -262,7 +265,9 @@ internal fun SevaEntryCard(nav: NavController, o: Occasion) {
 internal fun YatriSevaSection(nav: NavController, o: Occasion, g: Guest) {
     val s = S
     if (o.sevas().isEmpty()) return
-    val p = Sevas.personFor(o, g)
+    val own = Sevas.personFor(o, g)
+    // "सुरेश जी" may be in the People list as "गुड्डू जी": those turns show with that name.
+    val p = own ?: Links.of(o).mate(g)
     val turns = if (p == null) emptyList() else o.sevas().flatMap { e -> e.duties.filter { p.id in it.personIds }.map { e to it } }.sortedBy { Sevas.turnStart(it.second) }
     Text(s.sevaMine, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
     if (turns.isEmpty()) Text(s.sevaNoTurns, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -276,7 +281,7 @@ internal fun YatriSevaSection(nav: NavController, o: Occasion, g: Guest) {
                 Icon(Icons.Default.SelfImprovement, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(e.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (own == null && p != null) e.name + " · " + p.name else e.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(turnWhen(s, e, d), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -438,8 +443,9 @@ private fun TurnView(o: Occasion, e: Event, dutyId: String, onDone: () -> Unit) 
 }
 
 /**
- * Who sits in a turn: karyakartas and yatris with search. Anyone busy at this time elsewhere (another turn,
- * another seva, a timed duty) shows what clashes, and can be taken out of the other one from here.
+ * Who sits in a turn: karyakartas and yatris with search, one at a time or a whole group. Anyone busy at this
+ * time elsewhere (another turn, another seva, a timed duty) shows what clashes, and can be taken out of the
+ * other one from here. The turn's people can also be given another turn together.
  */
 @Composable
 private fun TurnDialog(o: Occasion, eventId: String, dutyId: String, onDone: () -> Unit) {
@@ -449,81 +455,49 @@ private fun TurnDialog(o: Occasion, eventId: String, dutyId: String, onDone: () 
     val start = Sevas.turnStart(d) ?: run { onDone(); return }
     val end = Sevas.turnEnd(e, d) ?: run { onDone(); return }
     val need = e.seva?.need ?: 1
-    var query by remember { mutableStateOf("") }
-    val picked = remember { mutableStateListOf<String>().apply { addAll(d.personIds) } }
     var editingTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val yatris = remember(o) { o.guests.filter { Sevas.personFor(o, it) == null }.distinctBy { it.phone.ifBlank { it.name.trim() } } }
-    val q = query.trim()
-    val people = o.people.filter { HindiNames.matches(it, query) }
-        .sortedWith(compareByDescending<Person> { it.id in d.personIds }.thenBy { it.name })
-    val guests = yatris.filter { Stays.matches(it, query) || (q.isNotBlank() && (it.through.contains(q, true) || (it.no > 0 && it.no.toString() == q.removePrefix("#")))) }
-        .sortedWith(compareBy({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.name }))
-    fun clashText(pid: String): String = Sevas.clashes(o, pid, start, end, d.id).joinToString(" · ") { b ->
-        s.sevaBusyWith(b.event.name.ifBlank { b.duty.title }, Fmt.time(b.start.toLocalTime(), s) + "–" + Fmt.time(b.end.toLocalTime(), s))
-    }
-    val clashing = picked.filter { !it.startsWith("g:") }.associateWith { Sevas.clashes(o, it, start, end, d.id) }.filterValues { it.isNotEmpty() }
+    var copying by remember { mutableStateOf<List<String>?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = {
-            Column {
-                Text(turnWhen(s, e, d), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(s.sevaWhoSits + " · " + s.sevaPicked(picked.size, need), style = MaterialTheme.typography.bodySmall,
-                    color = if (picked.size < need) FullFg else MaterialTheme.colorScheme.onSurfaceVariant)
+    TeamPicker(
+        o, turnWhen(s, e, d), d.personIds, onDismiss = onDone,
+        subtitle = { n -> s.sevaWhoSits + " · " + s.sevaPicked(n, need) },
+        busy = { pid ->
+            Sevas.clashes(o, pid, start, end, d.id).joinToString(" · ") { b ->
+                s.sevaBusyWith(b.event.name.ifBlank { b.duty.title }, Fmt.time(b.start.toLocalTime(), s) + "–" + Fmt.time(b.end.toLocalTime(), s))
             }
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (clashing.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(s.sevaClashTitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                        Text(s.sevaClashHelp, style = MaterialTheme.typography.bodySmall)
-                        clashing.forEach { (pid, list) ->
-                            val name = o.person(pid)?.name.orEmpty()
-                            list.forEach { b ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(name + ": " + b.event.name.ifBlank { b.duty.title } + ", " + Fmt.dateShort(b.start.toLocalDate(), s) + " " +
-                                        Fmt.time(b.start.toLocalTime(), s), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { Sevas.removeFrom(o.id, b.event.id, b.duty.id, pid) }) { Text(s.sevaRemoveThere, style = MaterialTheme.typography.labelMedium) }
-                                }
+        top = { keys ->
+            val clashing = keys.filter { !it.startsWith("g:") }.associateWith { Sevas.clashes(o, it, start, end, d.id) }.filterValues { it.isNotEmpty() }
+            if (clashing.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.padding(bottom = 8.dp)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(s.sevaClashTitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Text(s.sevaClashHelp, style = MaterialTheme.typography.bodySmall)
+                    clashing.forEach { (pid, list) ->
+                        val name = o.person(pid)?.name.orEmpty()
+                        list.forEach { b ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(name + ": " + b.event.name.ifBlank { b.duty.title } + ", " + Fmt.dateShort(b.start.toLocalDate(), s) + " " +
+                                    Fmt.time(b.start.toLocalTime(), s), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { Sevas.removeFrom(o.id, b.event.id, b.duty.id, pid) }) { Text(s.sevaRemoveThere, style = MaterialTheme.typography.labelMedium) }
                             }
                         }
                     }
                 }
-                SearchPill(query, { query = it }, s.search)
-                LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                    if (people.isNotEmpty()) item(key = "hp") { PickHead(s.sevaKaryakartas) }
-                    items(people, key = { it.id }) { p ->
-                        val busy = if (p.id in picked || q.isNotBlank() || people.size < 60) clashText(p.id) else ""
-                        PickPerson(p.name, busy.ifBlank { Phones.pretty(p.phone) }, busy.isNotBlank(), p.id in picked) {
-                            if (p.id in picked) picked.remove(p.id) else picked.add(p.id)
-                        }
-                    }
-                    if (guests.isNotEmpty()) item(key = "hg") { PickHead(s.sevaYatris) }
-                    items(guests, key = { "g:" + it.id }) { g ->
-                        val key = "g:" + g.id
-                        val sub = listOf(if (g.no > 0) "#${g.no}" else "", Phones.pretty(g.phone), g.through).filter { it.isNotBlank() }.joinToString(" · ")
-                        PickPerson(g.name, sub, false, key in picked) { if (key in picked) picked.remove(key) else picked.add(key) }
-                    }
-                }
-                Row {
+            }
+        },
+        bottom = { keys ->
+            Surface(shadowElevation = 8.dp) {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    if (keys.isNotEmpty() && o.sevas().sumOf { it.duties.size } > 1) TextButton(onClick = { copying = keys }) { Text(s.toOtherTurn, fontWeight = FontWeight.Bold) }
                     TextButton(onClick = { editingTime = true }) { Text(s.sevaTurnTime) }
                     TextButton(onClick = { confirmDelete = true }) { Text(s.sevaDeleteTurn, color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                // Yatris picked here join the People list first, so the turn can hold them.
-                val newGuests = picked.filter { it.startsWith("g:") }.mapNotNull { k -> o.guests.firstOrNull { it.id == k.drop(2) } }
-                val ids = if (newGuests.isEmpty()) emptyMap() else Sevas.peopleFor(o.id, o, newGuests)
-                Sevas.setPeople(o.id, e.id, d.id, picked.map { k -> if (k.startsWith("g:")) ids[k.drop(2)] ?: "" else k }.filter { it.isNotBlank() })
-                onDone()
-            }) { Text(s.save, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text(s.cancel) } },
+        onSave = { ids -> Sevas.setPeople(o.id, e.id, d.id, ids); onDone() },
     )
+    copying?.let { keys -> GiveDutyDialog(o, keys, from = d, onDismiss = { copying = null }) { copying = null; onDone() } }
     if (editingTime) TurnTimeDialog(start, end, onDismiss = { editingTime = false }) { a, b ->
         Sevas.setTurnTime(o.id, e.id, d.id, a, b)
         editingTime = false
@@ -667,7 +641,7 @@ private fun SpreadDialog(o: Occasion, e: Event, onDone: () -> Unit) {
     var group by remember { mutableStateOf("") }
     // People already in this seva start chosen.
     val picked = remember { mutableStateListOf<String>().apply { addAll(e.duties.flatMap { it.personIds }.distinct()) } }
-    val yatris = remember(o) { o.guests.filter { Sevas.personFor(o, it) == null }.distinctBy { it.phone.ifBlank { it.name.trim() } } }
+    val yatris = remember(o) { o.guests.filter { Sevas.personFor(o, it) == null } }
     val groups = remember(o) { o.guests.map { it.through.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
     val people = o.people.filter { HindiNames.matches(it, query) && (group.isBlank() || Sevas.guestFor(o, it)?.through?.trim() == group) }.sortedBy { it.name }
     val guests = yatris.filter { Stays.matches(it, query) && (group.isBlank() || it.through.trim() == group) }
@@ -685,7 +659,7 @@ private fun SpreadDialog(o: Occasion, e: Event, onDone: () -> Unit) {
                 SearchPill(query, { query = it }, s.search)
                 if (groups.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = group.isBlank(), onClick = { group = "" }, label = { Text(s.allGroups) })
-                    groups.take(12).forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g, maxLines = 1) }) }
+                    groups.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g, maxLines = 1) }) }
                 }
                 Row {
                     TextButton(onClick = {
@@ -720,9 +694,10 @@ private fun SpreadDialog(o: Occasion, e: Event, onDone: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = places > 0, onClick = {
-                val newGuests = plan.values.flatten().filter { it.startsWith("g:") }.distinct().mapNotNull { k -> o.guests.firstOrNull { it.id == k.drop(2) } }
-                val ids = if (newGuests.isEmpty()) emptyMap() else Sevas.peopleFor(o.id, o, newGuests)
-                val real = plan.mapValues { (_, list) -> list.map { k -> if (k.startsWith("g:")) ids[k.drop(2)] ?: "" else k }.filter { it.isNotBlank() } }
+                val keys = plan.values.flatten().distinct()
+                val latest = Repo.get(o.id) ?: o
+                val ids = Sevas.peopleFor(o.id, latest, keys.filter { it.startsWith("g:") }.mapNotNull { k -> latest.guests.firstOrNull { it.id == k.drop(2) } })
+                val real = plan.mapValues { (_, list) -> list.mapNotNull { k -> if (k.startsWith("g:")) ids[k.drop(2)] else k } }
                 Sevas.applySpread(o.id, e.id, real)
                 onDone()
             }) { Text(s.sevaSpreadGo, fontWeight = FontWeight.Bold) }
