@@ -189,22 +189,19 @@ object Sevas {
     fun busyTimes(o: Occasion, personId: String): List<Busy> {
         val out = ArrayList<Busy>()
         for ((e, d) in o.allDuties()) {
-            if (personId !in d.personIds) continue
-            if (e.seva != null) {
-                val s = turnStart(d) ?: continue
-                val en = turnEnd(e, d) ?: continue
-                out += Busy(e, d, s, en)
-            } else {
-                val time = d.localTime() ?: if (d.endDate.isBlank()) e.localTime() else null
-                if (time == null) continue
-                val days = d.days().ifEmpty { listOfNotNull(e.localDate()) }
-                for (day in days) {
-                    val s = LocalDateTime.of(day, time)
-                    out += Busy(e, d, s, s.plusMinutes(DUTY_MINUTES))
-                }
-            }
+            if (personId in d.personIds) for ((s, en) in times(e, d)) out += Busy(e, d, s, en)
         }
         return out
+    }
+
+    /** When a turn or a duty with a time keeps people busy; empty when it has no time. */
+    fun times(e: Event, d: Duty): List<Pair<LocalDateTime, LocalDateTime>> {
+        if (e.seva != null) {
+            val s = turnStart(d) ?: return emptyList()
+            return listOf(s to (turnEnd(e, d) ?: return emptyList()))
+        }
+        val time = d.localTime() ?: (if (d.endDate.isBlank()) e.localTime() else null) ?: return emptyList()
+        return d.days().ifEmpty { listOfNotNull(e.localDate()) }.map { day -> LocalDateTime.of(day, time).let { it to it.plusMinutes(DUTY_MINUTES) } }
     }
 
     /** What else this person has during [start]–[end], other than the duty [exceptDutyId]. */
@@ -266,29 +263,52 @@ object Sevas {
 
     // ---------- Yatris as people ----------
 
-    /**
-     * The People list entry for a yatri: the one with the same mobile (or the same name when there is
-     * no mobile), or a new one. Turns and duties hold people, so a yatri picked for a turn becomes one.
-     */
-    fun personFor(o: Occasion, g: Guest): Person? =
-        o.people.firstOrNull { p -> if (g.phone.isNotBlank()) p.phone == g.phone else p.name.trim() == g.name.trim() }
+    /** The People list entry for a yatri, if there is one (see [Links]: a shared family mobile is not enough). */
+    fun personFor(o: Occasion, g: Guest): Person? = Links.of(o).person(g)
 
     /** Adds yatris to the People list where they are not in it yet; returns guest id to person id for all of them. */
     fun peopleFor(occId: String, o: Occasion, guests: List<Guest>): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         val fresh = ArrayList<Person>()
         for (g in guests) {
-            val p = personFor(o, g) ?: fresh.firstOrNull { it.phone.isNotBlank() && it.phone == g.phone }
-                ?: Person(Ids.new(), g.name, nameEn = g.nameEn, phone = g.phone).also { fresh += it }
+            val p = personFor(o, g) ?: Person(Ids.new(), g.name, nameEn = g.nameEn, phone = g.phone).also { fresh += it }
             out[g.id] = p.id
         }
         if (fresh.isNotEmpty()) Repo.upsertPeople(occId, fresh)
         return out
     }
 
-    /** The yatri for a person, when the person came from the yatri list (same mobile or name). */
-    fun guestFor(o: Occasion, p: Person): Guest? =
-        o.guests.firstOrNull { g -> if (p.phone.isNotBlank()) g.phone == p.phone else g.name.trim() == p.name.trim() }
+    /** The yatri for a person, if they are on the yatra. */
+    fun guestFor(o: Occasion, p: Person): Guest? = Links.of(o).guest(p)
+
+    /**
+     * People chosen in a list ("g:<yatri id>" or a person's id) as person ids. Yatris who are not in the People
+     * list yet are added to it, because turns and duties hold people.
+     */
+    fun resolve(occId: String, keys: List<String>): List<String> {
+        val o = Repo.get(occId) ?: return keys.filter { !it.startsWith("g:") }
+        val guests = keys.filter { it.startsWith("g:") }.mapNotNull { k -> o.guests.firstOrNull { it.id == k.drop(2) } }
+        val ids = if (guests.isEmpty()) emptyMap() else peopleFor(occId, o, guests)
+        return keys.mapNotNull { k -> if (k.startsWith("g:")) ids[k.drop(2)] else k }.distinct()
+    }
+
+    /**
+     * Adds people to turns and duties, on top of whoever is there. From a turn ([fromDutyId]): [keepHere] also
+     * saves them there, otherwise they move out of it.
+     */
+    fun addTo(occId: String, personIds: List<String>, dutyIds: Set<String>, fromDutyId: String? = null, keepHere: Boolean = true) = Repo.update(occId) { o ->
+        val t = now()
+        o.copy(events = o.events.map { e ->
+            if (e.duties.none { it.id in dutyIds || it.id == fromDutyId }) e
+            else e.copy(duties = e.duties.map { d ->
+                when (d.id) {
+                    fromDutyId -> d.copy(personIds = if (keepHere) personIds else emptyList(), updatedAt = t)
+                    in dutyIds -> d.copy(personIds = (d.personIds + personIds).distinct(), updatedAt = t)
+                    else -> d
+                }
+            })
+        })
+    }
 
     /** The turn going on at [at] and the one after it, for the आज row. */
     fun nowAndNext(e: Event, at: LocalDateTime): Pair<Duty?, Duty?> {

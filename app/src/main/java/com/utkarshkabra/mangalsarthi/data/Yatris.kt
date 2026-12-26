@@ -41,6 +41,12 @@ object Yatris {
         return distance(a, b) <= allowed && distance(lastWord(guestName), lastWord(name)) <= 1
     }
 
+    /** Puts yatris in a group (blank: in none). A yatri is in one group at a time. */
+    fun setGroup(occId: String, guestIds: Collection<String>, group: String) = Repo.update(occId) { o ->
+        val t = System.currentTimeMillis()
+        o.copy(guests = o.guests.map { if (it.id in guestIds) it.copy(through = group.trim(), updatedAt = t) else it })
+    }
+
     /**
      * Finds the yatri for each incoming person: by member number, then mobile and first name, then the same name,
      * and last a one-letter-off spelling when exactly one yatri fits. Each yatri is matched at most once.
