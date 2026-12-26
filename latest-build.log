@@ -1,0 +1,126 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:fetchFonts
+> Task :app:preBuild
+> Task :app:preGithubReleaseBuild
+> Task :app:mergeGithubReleaseJniLibFolders
+> Task :app:mergeGithubReleaseNativeLibs
+> Task :app:buildKotlinToolingMetadata
+
+> Task :app:stripGithubReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:extractGithubReleaseNativeSymbolTables
+> Task :app:generateGithubReleaseBuildConfig
+> Task :app:mergeGithubReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:checkGithubReleaseDuplicateClasses
+> Task :app:generateGithubReleaseResValues
+> Task :app:checkGithubReleaseAarMetadata
+> Task :app:mapGithubReleaseSourceSetPaths
+> Task :app:generateGithubReleaseResources
+> Task :app:packageGithubReleaseResources
+> Task :app:createGithubReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksGithubRelease
+> Task :app:parseGithubReleaseLocalResources
+> Task :app:mergeGithubReleaseResources
+> Task :app:processGithubReleaseMainManifest
+> Task :app:processGithubReleaseManifest
+> Task :app:javaPreCompileGithubRelease
+> Task :app:processGithubReleaseManifestForPackage
+> Task :app:mergeGithubReleaseArtProfile
+> Task :app:extractProguardFiles
+> Task :app:mergeGithubReleaseStartupProfile
+> Task :app:mergeGithubReleaseShaders
+> Task :app:compileGithubReleaseShaders NO-SOURCE
+> Task :app:generateGithubReleaseAssets UP-TO-DATE
+> Task :app:mergeGithubReleaseAssets
+> Task :app:extractGithubReleaseVersionControlInfo
+> Task :app:compressGithubReleaseAssets
+> Task :app:collectGithubReleaseDependencies
+> Task :app:processGithubReleaseResources
+> Task :app:sdkGithubReleaseDependencyData
+> Task :app:validateSigningGithubRelease
+> Task :app:writeGithubReleaseAppMetadata
+> Task :app:writeGithubReleaseSigningConfigVersions
+> Task :app:prePlayReleaseBuild
+> Task :app:extractPlayReleaseVersionControlInfo
+> Task :app:mergePlayReleaseShaders
+> Task :app:compilePlayReleaseShaders NO-SOURCE
+> Task :app:generatePlayReleaseAssets UP-TO-DATE
+> Task :app:mergePlayReleaseAssets
+> Task :app:generatePlayReleaseBuildConfig
+> Task :app:generatePlayReleaseResValues
+> Task :app:checkPlayReleaseAarMetadata
+> Task :app:checkPlayReleaseDuplicateClasses
+> Task :app:mapPlayReleaseSourceSetPaths
+> Task :app:generatePlayReleaseResources
+> Task :app:packagePlayReleaseResources
+> Task :app:createPlayReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksPlayRelease
+> Task :app:processPlayReleaseMainManifest
+> Task :app:processPlayReleaseManifest
+> Task :app:parsePlayReleaseLocalResources
+> Task :app:javaPreCompilePlayRelease
+> Task :app:mergePlayReleaseArtProfile
+> Task :app:processPlayReleaseManifestForPackage
+> Task :app:mergePlayReleaseStartupProfile
+> Task :app:mergePlayReleaseJniLibFolders
+> Task :app:mergePlayReleaseNativeLibs
+> Task :app:writePlayReleaseAppMetadata
+
+> Task :app:stripPlayReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
+
+> Task :app:collectPlayReleaseDependencies
+> Task :app:configurePlayReleaseDependencies
+> Task :app:extractPlayReleaseNativeSymbolTables
+> Task :app:mergePlayReleaseResources
+> Task :app:parsePlayReleaseIntegrityConfig
+> Task :app:validateSigningPlayRelease
+> Task :app:processPlayReleaseResources
+> Task :app:compileGithubReleaseKotlin
+> Task :app:compilePlayReleaseKotlin
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/i18n/Fmt.kt:14:17 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/i18n/Fmt.kt:15:17 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/i18n/Fmt.kt:16:17 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/share/StayList.kt:99:45 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/ui/components/PdfUi.kt:229:44 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+
+> Task :app:compileGithubReleaseKotlin
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/i18n/Fmt.kt:14:17 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/i18n/Fmt.kt:15:17 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/i18n/Fmt.kt:16:17 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/share/StayList.kt:99:45 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/mangal-sarthi/mangal-sarthi/app/src/main/java/com/utkarshkabra/mangalsarthi/ui/components/PdfUi.kt:229:44 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+
+> Task :app:compilePlayReleaseJavaWithJavac
+> Task :app:compileGithubReleaseJavaWithJavac
+> Task :app:mergeGithubReleaseGeneratedProguardFiles
+> Task :app:processGithubReleaseJavaRes
+> Task :app:mergePlayReleaseGeneratedProguardFiles
+> Task :app:processPlayReleaseJavaRes
+> Task :app:expandPlayReleaseArtProfileWildcards
+> Task :app:expandGithubReleaseArtProfileWildcards
+> Task :app:mergeGithubReleaseJavaResource
+> Task :app:mergePlayReleaseJavaResource
+> Task :app:minifyGithubReleaseWithR8
+> Task :app:convertShrunkResourcesToBinaryGithubRelease
+> Task :app:compileGithubReleaseArtProfile
+> Task :app:optimizeGithubReleaseResources
+> Task :app:packageGithubRelease
+> Task :app:createGithubReleaseApkListingFileRedirect
+> Task :app:assembleGithubRelease
+> Task :app:copyGithubApk
+> Task :app:minifyPlayReleaseWithR8
+> Task :app:buildPlayReleasePreBundle
+> Task :app:compilePlayReleaseArtProfile
+> Task :app:packagePlayReleaseBundle
+> Task :app:signPlayReleaseBundle
+> Task :app:producePlayReleaseBundleIdeListingFile
+> Task :app:createPlayReleaseBundleListingFileRedirect
+> Task :app:bundlePlayRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798298924502.json
+
+BUILD SUCCESSFUL in 4m 10s
+90 actionable tasks: 90 executed
