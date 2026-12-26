@@ -77,6 +77,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.IconBadge
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.PdfMaker
+import com.utkarshkabra.mangalsarthi.ui.components.StayListDialog
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
 import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
 import com.utkarshkabra.mangalsarthi.ui.components.SearchPill
@@ -148,6 +149,8 @@ fun StayOverview(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: Pdf
     val waiting = o.waitingGuests()
     val stops = o.stops()
     val byStop = hasStops(o)
+    var listing by remember { mutableStateOf(false) }
+    if (listing) StayListDialog(o, onDismiss = { listing = false }) { choice -> listing = false; makePdf(PlanPdf.Kind.STAY_LIST, choice) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -244,6 +247,14 @@ fun StayOverview(nav: NavController, o: Occasion, canEdit: Boolean, makePdf: Pdf
                     Spacer(Modifier.width(6.dp))
                     Text(s.slipsPdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+        // Everyone in one list, city by city (the slips are one per room).
+        if (rooms.isNotEmpty()) item {
+            OutlinedButton(onClick = { listing = true }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(s.stayListPdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (canEdit && o.stays.isNotEmpty()) item {
@@ -370,6 +381,8 @@ fun PlaceScreen(nav: NavController, occId: String, stayId: String) {
     val makePdf = rememberPdfMaker(o)
     var editing by remember { mutableStateOf(false) }
     var addingRoom by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
+    if (listing) StayListDialog(o, hotel = st, onDismiss = { listing = false }) { choice -> listing = false; makePdf(PlanPdf.Kind.STAY_LIST, choice) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val people = stayPeople(o, st)
     val cap = stayCapacity(st)
@@ -391,8 +404,14 @@ fun PlaceScreen(nav: NavController, occId: String, stayId: String) {
         },
         bottomBar = {
             if (st.rooms.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                TextButton(onClick = { listing = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.stayListPdf, fontWeight = FontWeight.Bold)
+                }
                 Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (canEdit) Button(
@@ -414,6 +433,7 @@ fun PlaceScreen(nav: NavController, occId: String, stayId: String) {
                         Spacer(Modifier.width(6.dp))
                         Text(s.slipsPdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
                 }
             }
         },
