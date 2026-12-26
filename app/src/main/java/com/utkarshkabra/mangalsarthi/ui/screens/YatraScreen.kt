@@ -44,7 +44,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateListOf
+import com.utkarshkabra.mangalsarthi.data.Guest
+import com.utkarshkabra.mangalsarthi.data.Links
+import com.utkarshkabra.mangalsarthi.data.Yatris
+import com.utkarshkabra.mangalsarthi.ui.components.GiveDutyDialog
+import com.utkarshkabra.mangalsarthi.ui.components.PutInGroupDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.remember
@@ -192,9 +203,37 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     }.sortedWith(compareBy({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.nameEn.ifBlank { it.name } }))
     // Short names for rides: "12779" rather than the whole name.
     val rideNames = Journeys.of(o).associate { e -> e.id to (e.journey?.number?.ifBlank { null } ?: e.name) }
+    // Choosing several yatris, to put them in a group or give them all a duty.
+    var picking by remember { mutableStateOf(false) }
+    val chosen = remember { mutableStateListOf<String>() }
+    var grouping by remember { mutableStateOf(false) }
+    var giving by remember { mutableStateOf<List<String>?>(null) }
+    fun toggle(id: String) { if (id in chosen) chosen.remove(id) else chosen.add(id) }
+    fun keysOf(guests: List<Guest>) = guests.map { Links.of(o).key(it) }
+    BackHandler(picking) { picking = false; chosen.clear() }
 
+    if (grouping) PutInGroupDialog(o, chosen.size, onDismiss = { grouping = false }) { name ->
+        Yatris.setGroup(o.id, chosen.toSet(), name)
+        grouping = false; picking = false; chosen.clear()
+    }
+    giving?.let { keys -> GiveDutyDialog(o, keys, onDismiss = { giving = null }) { giving = null; picking = false; chosen.clear() } }
+
+    Column(Modifier.fillMaxSize()) {
+    if (picking) Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.pickedYatris(chosen.size), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { list.forEach { if (it.id !in chosen) chosen.add(it.id) } }) { Text(s.pickAllShown(list.size)) }
+                TextButton(onClick = { picking = false; chosen.clear() }) { Text(s.cancel) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(enabled = chosen.isNotEmpty(), onClick = { grouping = true }, modifier = Modifier.weight(1f)) { Text(s.putInGroup, maxLines = 1) }
+                FilledTonalButton(enabled = chosen.isNotEmpty(), onClick = { giving = keysOf(o.guests.filter { it.id in chosen }) }, modifier = Modifier.weight(1f)) { Text(s.giveDuty, maxLines = 1) }
+            }
+        }
+    }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxWidth().weight(1f),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -221,6 +260,18 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
         }
         item(key = "lists") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canEdit && !picking && o.guests.isNotEmpty()) AssistChip(
+                    onClick = { picking = true },
+                    label = { Text(s.pickYatris) },
+                    leadingIcon = { Icon(Icons.Default.Checklist, contentDescription = null) },
+                    shape = RoundedCornerShape(12.dp),
+                )
+                if (canEdit && !picking && group.isNotBlank()) AssistChip(
+                    onClick = { giving = keysOf(o.guests.filter { it.through == group }) },
+                    label = { Text(s.giveGroupDuty) },
+                    leadingIcon = { Icon(Icons.Default.Group, contentDescription = null) },
+                    shape = RoundedCornerShape(12.dp),
+                )
                 if (canEdit) AssistChip(
                     onClick = { nav.navigate(Routes.charts(o.id)) },
                     label = { Text(s.chartsFill) },
@@ -254,11 +305,12 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             val stays = stayLines(s, o, g)
             val missing = missingStops(o, g)
             Card(
-                Modifier.fillMaxWidth().clickable { nav.navigate(Routes.yatri(o.id, g.id)) },
+                Modifier.fillMaxWidth().clickable { if (picking) toggle(g.id) else nav.navigate(Routes.yatri(o.id, g.id)) },
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (picking) Checkbox(checked = g.id in chosen, onCheckedChange = { toggle(g.id) })
                     Column(Modifier.weight(1f)) {
                         Text(
                             (if (g.no > 0) s.memberNo(g.no) + "  " else "") + g.name,
@@ -287,6 +339,7 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
                 }
             }
         }
+    }
     }
 }
 

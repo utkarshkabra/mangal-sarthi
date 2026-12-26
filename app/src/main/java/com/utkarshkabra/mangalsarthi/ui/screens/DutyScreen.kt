@@ -108,8 +108,8 @@ import com.utkarshkabra.mangalsarthi.i18n.tapWhenReady
 import com.utkarshkabra.mangalsarthi.i18n.tickedBy
 import com.utkarshkabra.mangalsarthi.i18n.useOccasionSetting
 import com.utkarshkabra.mangalsarthi.i18n.whoWillDoIt
-import com.utkarshkabra.mangalsarthi.i18n.karyakartaHeading
-import com.utkarshkabra.mangalsarthi.i18n.yatrisHeading
+import com.utkarshkabra.mangalsarthi.i18n.teamChosen
+import com.utkarshkabra.mangalsarthi.ui.components.TeamPicker
 import com.utkarshkabra.mangalsarthi.share.Messages
 import com.utkarshkabra.mangalsarthi.share.WhatsApp
 import com.utkarshkabra.mangalsarthi.ui.Routes
@@ -421,79 +421,11 @@ private fun ReadOnlyHeader(o: Occasion, event: com.utkarshkabra.mangalsarthi.dat
     }
 }
 
-/**
- * Who does a duty: karyakartas, and on a yatra the yatris too. A yatri picked here is added to the People list
- * (same name and number) the moment the choice is saved, so duties, reminders and WhatsApp work for them as usual.
- */
+/** Who does a duty: karyakartas and yatris, one at a time or a whole group. */
 @Composable
 private fun PeoplePicker(o: Occasion, selected: List<String>, onDone: (List<String>) -> Unit, onDismiss: () -> Unit) {
     val s = S
-    var query by remember { mutableStateOf("") }
-    val picked = remember { mutableStateListOf<String>().apply { addAll(selected) } }
-    // Yatris who are not in the People list yet (matched by mobile, or by name when there is no mobile).
-    val yatris = remember(o) {
-        val phones = o.people.map { it.phone }.filter { it.isNotBlank() }.toSet()
-        val names = o.people.map { it.name.trim() }.toSet()
-        o.guests.filter { g -> if (g.phone.isNotBlank()) g.phone !in phones else g.name.trim() !in names }
-            .distinctBy { it.phone.ifBlank { it.name.trim() } }
-    }
-    val list = o.people
-        .filter { HindiNames.matches(it, query) }
-        .sortedWith(compareByDescending<com.utkarshkabra.mangalsarthi.data.Person> { it.id in selected }.thenBy { it.name })
-    val guestList = yatris.filter { Stays.matches(it, query) || (it.no > 0 && it.no.toString() == query.trim().removePrefix("#")) }
-        .sortedWith(compareBy({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.name }))
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(s.assignPeople + " (${picked.size})") },
-        text = {
-            Column {
-                OutlinedTextField(query, { query = it }, placeholder = { Text(s.search) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(6.dp))
-                if (o.people.isEmpty() && yatris.isEmpty()) Text(s.noPeople)
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    if (yatris.isNotEmpty() && list.isNotEmpty()) item(key = "h-people") { PickHeading(s.karyakartaHeading) }
-                    items(list, key = { it.id }) { p ->
-                        PickLine(p.name, Phones.pretty(p.phone), p.id in picked) { if (p.id in picked) picked.remove(p.id) else picked.add(p.id) }
-                    }
-                    if (guestList.isNotEmpty()) item(key = "h-yatris") { PickHeading(s.yatrisHeading) }
-                    items(guestList, key = { "g:" + it.id }) { g ->
-                        val key = "g:" + g.id
-                        val sub = listOf(if (g.no > 0) "#${g.no}" else "", Phones.pretty(g.phone), g.through).filter { it.isNotBlank() }.joinToString(" · ")
-                        PickLine(g.name, sub, key in picked) { if (key in picked) picked.remove(key) else picked.add(key) }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                // Yatris become people first, then the duty gets their new ids.
-                val fresh = picked.filter { it.startsWith("g:") }.mapNotNull { key -> o.guests.firstOrNull { it.id == key.drop(2) } }
-                    .map { g -> com.utkarshkabra.mangalsarthi.data.Person(Ids.new(), g.name, nameEn = g.nameEn, phone = g.phone) }
-                if (fresh.isNotEmpty()) Repo.upsertPeople(o.id, fresh)
-                onDone(picked.filter { !it.startsWith("g:") } + fresh.map { it.id })
-            }) { Text(s.done) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
-    )
-}
-
-@Composable
-private fun PickHeading(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
-}
-
-@Composable
-private fun PickLine(name: String, sub: String, checked: Boolean, onToggle: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
-        Column {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
-            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.width(4.dp))
-    }
+    TeamPicker(o, s.assignPeople, selected, onDismiss = onDismiss, subtitle = { n -> s.teamChosen(n) }, onSave = onDone)
 }
 
 /** What everyone sees first: the duty, who does it, the samagri to tick, and WhatsApp buttons. */
