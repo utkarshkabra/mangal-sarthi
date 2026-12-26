@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -110,6 +112,8 @@ import com.utkarshkabra.mangalsarthi.i18n.pdfYatris
 import com.utkarshkabra.mangalsarthi.i18n.pdfYatrisHelp
 import com.utkarshkabra.mangalsarthi.i18n.pdfSeva
 import com.utkarshkabra.mangalsarthi.i18n.pdfSevaHelp
+import com.utkarshkabra.mangalsarthi.i18n.stayListHelp
+import com.utkarshkabra.mangalsarthi.i18n.stayListPdf
 import com.utkarshkabra.mangalsarthi.i18n.pdfSevaPeople
 import com.utkarshkabra.mangalsarthi.i18n.pdfSevaPeopleHelp
 import com.utkarshkabra.mangalsarthi.share.FreshPdf
@@ -179,7 +183,7 @@ fun rememberPdfMaker(o: Occasion): PdfMaker {
         }
     }
 
-    // Before room slips: offer to clear guests that were added twice.
+    // Before room slips and the stay list: offer to clear guests that were added twice.
     var askTwice by remember { mutableStateOf<Pair<PlanPdf.Kind, String?>?>(null) }
     askTwice?.let { (kind, personId) ->
         TwiceDialog(
@@ -193,7 +197,7 @@ fun rememberPdfMaker(o: Occasion): PdfMaker {
 
     return { kind, personId ->
         if (!making) {
-            if (kind == PlanPdf.Kind.ROOM_SLIPS && Stays.duplicateGroups(plan).isNotEmpty()) askTwice = kind to personId
+            if ((kind == PlanPdf.Kind.ROOM_SLIPS || kind == PlanPdf.Kind.STAY_LIST) && Stays.duplicateGroups(plan).isNotEmpty()) askTwice = kind to personId
             else start(kind, personId)
         }
     }
@@ -270,9 +274,17 @@ fun PdfSheet(o: Occasion, make: PdfMaker, onDismiss: () -> Unit) {
     var choosingPerson by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val pick: (PlanPdf.Kind, String?) -> Unit = { kind, id -> onDismiss(); make(kind, id) }
+    val scroll = rememberScrollState()
+    // The stay list first asks which city and in what order.
+    var stayList by remember { mutableStateOf(false) }
+    if (stayList) {
+        StayListDialog(o, onDismiss = onDismiss) { choice -> pick(PlanPdf.Kind.STAY_LIST, choice) }
+        return
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+        // The choices scroll, so the last ones can be reached on a small phone.
+        Column((if (choosingPerson) Modifier else Modifier.verticalScroll(scroll)).fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             if (!choosingPerson) {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -291,6 +303,7 @@ fun PdfSheet(o: Occasion, make: PdfMaker, onDismiss: () -> Unit) {
                 }
                 PdfChoice(Icons.Default.Contacts, s.pdfContacts, s.pdfContactsHelp, Color(0xFF00796B)) { pick(PlanPdf.Kind.CONTACTS, null) }
                 if (o.stays.any { it.rooms.isNotEmpty() }) {
+                    PdfChoice(Icons.Default.FormatListNumbered, s.stayListPdf, s.stayListHelp, Color(0xFF00695C)) { stayList = true }
                     PdfChoice(Icons.Default.MeetingRoom, s.slipsPdf, s.slipsHelp, Color(0xFF8D4E2A)) { pick(PlanPdf.Kind.ROOM_SLIPS, null) }
                 }
                 // A yatra's lists: seats coach by coach, by group head, the kurta list and everyone.
