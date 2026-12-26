@@ -92,7 +92,7 @@ object StayList {
 
     fun nameKey(name: String): String = words(name).joinToString(" ")
 
-    /** The last word of the name: "अशोक जी मंत्री" and "मंत्री" are both under मंत्री. */
+    /** The last word of the name: "सुरेश जी शर्मा" and "शर्मा" are both under शर्मा. */
     fun surnameKey(name: String): String = words(name).lastOrNull().orEmpty()
 
     fun sorted(rows: List<Row>, sort: Sort): List<Row> {
