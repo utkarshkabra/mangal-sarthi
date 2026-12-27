@@ -39,7 +39,7 @@ fun StayListDialog(o: Occasion, hotel: Stay? = null, onDismiss: () -> Unit, onMa
     val s = S
     val cities = remember(o) { StayList.cities(o) }
     val sorts = remember(o) { StayList.sortsFor(o) }
-    var choice by remember { mutableStateOf(StayList.Choice(hotel = hotel?.id.orEmpty())) }
+    var choice by remember { mutableStateOf(StayList.Choice(hotel = hotel?.id.orEmpty(), abc = s.code == "en")) }
     // One list for the city means something only where a city has more than one hotel.
     val manyHotels = hotel == null && cities.any { c -> c.size > 1 && (choice.stopOf.isBlank() || c.any { it.id == choice.stopOf }) }
 
@@ -60,6 +60,12 @@ fun StayListDialog(o: Occasion, hotel: Stay? = null, onDismiss: () -> Unit, onMa
                 Head(s.stayListOrder)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     sorts.forEach { sort -> FilterChip(choice.sort == sort, { choice = choice.copy(sort = sort) }, { Text(s.stayListSort(sort)) }) }
+                }
+                if (choice.sort in StayList.nameSorts) {
+                    Head(s.stayListLetters)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (abc in listOf(false, true)) FilterChip(choice.abc == abc, { choice = choice.copy(abc = abc) }, { Text(s.stayListAlphabet(abc)) })
+                    }
                 }
                 if (manyHotels) {
                     Head(s.stayListLayout)
