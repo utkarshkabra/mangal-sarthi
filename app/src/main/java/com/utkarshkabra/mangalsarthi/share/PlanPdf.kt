@@ -161,35 +161,50 @@ object PlanPdf {
         val hasCount = everyone.any { it.count > 1 }
         val hasMf = everyone.any { mf(it).isNotBlank() }
         val hasGroup = everyone.any { it.through.isNotBlank() }
-        val hasFrom = everyone.any { it.from.isNotBlank() }
+        // "From where" gets a column only when a fair number have it; otherwise it goes under the name.
+        val hasFrom = everyone.count { it.from.isNotBlank() } * 5 >= everyone.size
+        val bySurname = ch.sort == StayList.Sort.SURNAME
+        // The name in the letters the list is ordered by comes first, the other spelling beside it.
+        fun hindi(g: Guest) = if (bySurname) StayList.surnameFirst(g.name) else g.name
+        fun english(g: Guest) = StayList.english(g).let { if (bySurname) StayList.surnameFirst(it) else it }
+        val hasTwo = everyone.any { StayList.english(it) != it.name }
         fun cols(withRoom: Boolean) = listOfNotNull(
-            if (ch.tick) Col("", 0.42f, checkbox = true) else null,
-            Col(s.colNo, 0.62f),
-            if (hasNo) Col("#", 0.62f) else null,
+            if (ch.tick) Col("", 0.4f, checkbox = true) else null,
+            Col(s.colNo, 0.58f),
+            if (hasNo) Col("#", 0.58f) else null,
             Col(s.pdfColName, 2.4f),
-            if (withRoom) Col(s.colRoom, if (ch.flat) 1.6f else 0.95f) else null,
-            if (hasPhone) Col(s.pdfColMobile, 1.7f) else null,
-            if (hasCount) Col(s.stayListColPeople, 0.68f) else null,
-            if (hasMf) Col(s.colMF, 0.72f) else null,
-            if (hasGroup) Col(s.colGroup, 1.15f) else null,
+            if (hasTwo) Col("", 2.15f) else null,
+            if (withRoom) Col(s.colRoom, if (ch.flat) 1.8f else 1.5f) else null,
+            if (hasPhone) Col(s.pdfColMobile, 1.35f) else null,
+            if (hasCount) Col(s.stayListColPeople, 0.62f) else null,
+            if (hasMf) Col(s.colMF, 0.7f) else null,
+            if (hasGroup) Col(s.colGroup, 1.3f) else null,
             if (hasFrom) Col(s.stayListColFrom, 1.15f) else null,
         )
+        fun cells(no: Int, r: StayList.Row, withRoom: Boolean): List<Cell> {
+            val g = r.guest
+            val hotelName = if (ch.flat) r.stay?.name.orEmpty() else ""
+            return listOfNotNull(
+                if (ch.tick) Cell("") else null,
+                Cell(no.toString()),
+                if (hasNo) Cell(if (g.no > 0) g.no.toString() else "") else null,
+                Cell(if (ch.abc) english(g) else hindi(g), if (hasFrom) "" else g.from, bold = true),
+                if (hasTwo) Cell(if (ch.abc) hindi(g) else english(g).takeIf { it != hindi(g) }.orEmpty(), small = true) else null,
+                if (withRoom) Cell(r.room?.name.orEmpty(), listOf(r.room?.floor.orEmpty(), hotelName).filter { it.isNotBlank() }.joinToString(" · "), bold = true, beside = true) else null,
+                if (hasPhone) Cell(Phones.pretty(g.phone).ifBlank { "—" }) else null,
+                if (hasCount) Cell(g.count.toString()) else null,
+                if (hasMf) Cell(mf(g)) else null,
+                if (hasGroup) Cell(g.through) else null,
+                if (hasFrom) Cell(g.from) else null,
+            )
+        }
         fun table(rows: List<StayList.Row>, firstNo: Int, withRoom: Boolean) {
-            w.table(cols(withRoom), StayList.sorted(rows, ch.sort).mapIndexed { i, r ->
-                val g = r.guest
-                listOfNotNull(
-                    if (ch.tick) Cell("") else null,
-                    Cell((firstNo + i).toString()),
-                    if (hasNo) Cell(if (g.no > 0) g.no.toString() else "") else null,
-                    Cell(g.name, g.nameEn.takeIf { it.isNotBlank() && it != g.name }.orEmpty(), bold = true),
-                    if (withRoom) Cell(r.room?.name.orEmpty(), listOf(r.room?.floor.orEmpty(), if (ch.flat) r.stay?.name.orEmpty() else "").filter { it.isNotBlank() }.joinToString(" · "), bold = true) else null,
-                    if (hasPhone) Cell(Phones.pretty(g.phone).ifBlank { "—" }) else null,
-                    if (hasCount) Cell(g.count.toString()) else null,
-                    if (hasMf) Cell(mf(g)) else null,
-                    if (hasGroup) Cell(g.through) else null,
-                    if (hasFrom) Cell(g.from) else null,
-                )
-            })
+            var no = firstNo
+            // By surname: a band above each family with how many they are.
+            val lines = if (bySurname) StayList.families(rows, ch.abc).flatMap { f ->
+                listOf(listOf(Cell(f.title + "  ·  " + f.rows.sumOf { it.guest.count }))) + f.rows.map { cells(no++, it, withRoom) }
+            } else StayList.sorted(rows, ch.sort, ch.abc).map { cells(no++, it, withRoom) }
+            w.table(cols(withRoom), lines, compact = true)
         }
         fun incharge(st: Stay) = if (st.inchargeName.isBlank() && st.inchargePhone.isBlank()) ""
             else (s.inchargeShort + ": " + st.inchargeName + "  " + Phones.pretty(st.inchargePhone)).trim()
@@ -206,14 +221,18 @@ object PlanPdf {
             // A city heading where a city is written; a wedding's hotels just follow one another.
             val named = city.first().city.isNotBlank()
             if (named || (ch.flat && city.size > 1)) w.section(StayList.cityTitle(s, city), s.pdfPeopleCount(staying.sumOf { it.guest.count }))
-            w.note(s.stayListSortedBy(s.stayListSort(ch.sort)))
+            val only = city.singleOrNull()
+            // A city's one hotel by the same name: its heading would only say everything again.
+            val same = only != null && named && (only.name.contains(only.city.trim(), true) || only.city.contains(only.name.trim(), true))
+            val sortedBy = s.stayListSortedBy(s.stayListSort(ch.sort) + if (ch.sort in StayList.nameSorts) " (" + s.stayListAlphabet(ch.abc) + ")" else "")
+            w.note(if (same) listOf(sortedBy, s.roomsCount(only!!.rooms.size), only.address, incharge(only)).filter { it.isNotBlank() }.joinToString("  ·  ") else sortedBy)
             var no = 1
             if (ch.flat && city.size > 1) {
                 perHotel.forEach { (st, rows) -> hotelHeading(st, rows, withDates = false) }
                 if (staying.isEmpty()) w.note(s.stayListNobody) else table(staying, no, withRoom = true)
                 no += staying.size
             } else perHotel.forEach { (st, rows) ->
-                hotelHeading(st, rows, withDates = true)
+                if (!same) hotelHeading(st, rows, withDates = true)
                 if (rows.isEmpty()) w.note(s.stayListNobody) else table(rows, no, withRoom = true)
                 no += rows.size
             }
@@ -618,7 +637,11 @@ object PlanPdf {
 
     private class Col(val title: String, val weight: Float, val checkbox: Boolean = false)
 
-    private class Cell(val text: String, val sub: String = "", val bold: Boolean = false, val warn: Boolean = false)
+    /** [small]: the text in the small grey letters of [sub]. [beside]: [sub] on the same line where it fits. */
+    private class Cell(
+        val text: String, val sub: String = "", val bold: Boolean = false, val warn: Boolean = false,
+        val small: Boolean = false, val beside: Boolean = false,
+    )
 
     private class Writer(
         context: Context,
@@ -892,10 +915,13 @@ object PlanPdf {
             y += 36f
         }
 
-        fun table(cols: List<Col>, rows: List<List<Cell>>) {
+        /** A row with a single cell is a band across the table (a surname with its people under it). [compact]: lower rows. */
+        fun table(cols: List<Col>, rows: List<List<Cell>>, compact: Boolean = false) {
             val total = cols.sumOf { it.weight.toDouble() }.toFloat()
             val widths = cols.map { CW * it.weight / total }
             val pad = 5f
+            val padY = if (compact) 2f else pad
+            val bandPaint = paint(semibold, 10.5f, primary)
             val headPaint = paint(semibold, 9.5f, white)
             val mainPaint = paint(regular, 10f, ink)
             val boldPaint = paint(semibold, 10.5f, ink)
@@ -914,26 +940,54 @@ object PlanPdf {
             val headH = 9.5f * 1.4f + 2 * pad
             ensure(headH + 40f)
             header()
-            rows.forEachIndexed { r, row ->
+            var stripe = 0
+            rows.forEach { row ->
+                if (row.size == 1 && cols.size > 1) {
+                    val l = layout(row[0].text, bandPaint, CW - 2 * pad, maxLines = 1)
+                    val h = l.height + 1f
+                    // Never the last line of a page: room for the first person under it too.
+                    if (ensure(h + 26f)) header()
+                    rect(M, y, W - M, y + h, tint2)
+                    put(l, M + pad, y + 0.5f)
+                    y += h
+                    stripe = 0
+                    return@forEach
+                }
                 val mains = row.mapIndexed { i, cell ->
-                    val p = when { cell.warn -> warnPaint; cell.bold -> boldPaint; else -> mainPaint }
+                    val p = when { cell.warn -> warnPaint; cell.small -> subPaint; cell.bold -> boldPaint; else -> mainPaint }
                     if (cols[i].checkbox || cell.text.isBlank()) null else layout(cell.text, p, widths[i] - 2 * pad)
                 }
-                val subs = row.mapIndexed { i, cell -> if (cell.sub.isBlank()) null else layout(cell.sub, subPaint, widths[i] - 2 * pad) }
-                val h = row.indices.maxOf { i -> (mains[i]?.height ?: 0) + (subs[i]?.height ?: 0) + if (subs[i] != null && mains[i] != null) 2 else 0 }.toFloat()
-                    .coerceAtLeast(12f) + 2 * pad
+                // How far right a "beside" sub starts, or null when it goes underneath.
+                val besideAt = row.mapIndexed { i, cell ->
+                    val start = if (cell.beside && cell.sub.isNotBlank() && mains[i] != null) boldPaint.measureText(cell.text) + 5f else return@mapIndexed null
+                    start.takeIf { it + subPaint.measureText(cell.sub) <= widths[i] - 2 * pad }
+                }
+                val subs = row.mapIndexed { i, cell ->
+                    if (cell.sub.isBlank()) null else layout(cell.sub, subPaint, widths[i] - 2 * pad + if (besideAt[i] != null) 2f else 0f)
+                }
+                val h = row.indices.maxOf { i ->
+                    if (besideAt[i] != null) maxOf(mains[i]?.height ?: 0, subs[i]?.height ?: 0)
+                    else (mains[i]?.height ?: 0) + (subs[i]?.height ?: 0) + if (subs[i] != null && mains[i] != null && !compact) 2 else 0
+                }.toFloat().coerceAtLeast(12f) + 2 * padY
                 if (ensure(h)) header()
-                if (r % 2 == 1) rect(M, y, W - M, y + h, tint)
+                if (stripe++ % 2 == 1) rect(M, y, W - M, y + h, tint)
                 var x = M
                 row.indices.forEach { i ->
                     if (cols[i].checkbox) {
                         fill.color = primary; fill.style = Paint.Style.STROKE; fill.strokeWidth = 1f
-                        c.drawRoundRect(RectF(x + pad, y + pad + 1f, x + pad + 10f, y + pad + 11f), 2f, 2f, fill)
+                        c.drawRoundRect(RectF(x + pad, y + padY + 2f, x + pad + 10f, y + padY + 12f), 2f, 2f, fill)
                         fill.style = Paint.Style.FILL
                     }
-                    var top = y + pad
-                    mains[i]?.let { put(it, x + pad, top); top += it.height + 2f }
-                    subs[i]?.let { put(it, x + pad, top) }
+                    var top = y + padY
+                    // Small letters sit on the same line as the big ones beside them.
+                    val drop = if (row[i].small) 1.5f else 0f
+                    mains[i]?.let { put(it, x + pad, top + drop) }
+                    val at = besideAt[i]
+                    if (at != null) subs[i]?.let { put(it, x + pad + at, top + 1.5f) }
+                    else {
+                        mains[i]?.let { top += it.height + if (compact) 0f else 2f }
+                        subs[i]?.let { put(it, x + pad, top) }
+                    }
                     x += widths[i]
                 }
                 rect(M, y + h - 0.6f, W - M, y + h, rule)
