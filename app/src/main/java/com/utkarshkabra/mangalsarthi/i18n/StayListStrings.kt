@@ -36,7 +36,7 @@ fun Strings.stayListSort(sort: StayList.Sort): String = when (sort) {
     StayList.Sort.NAME -> pick("Name", "नाम", "नाव")
     StayList.Sort.SURNAME -> pick("Surname", "उपनाम", "आडनाव")
     StayList.Sort.NUMBER -> pick("Yatri number", "यात्री नंबर", "यात्री क्रमांक")
-    StayList.Sort.GROUP -> pick("Group", "समूह", "गट")
+    StayList.Sort.GROUP -> pick("Referred by", "किसके द्वारा", "कोणामार्फत")
     StayList.Sort.FROM -> pick("From where", "कहाँ से", "कुठून")
     StayList.Sort.AGE -> pick("Age (oldest first)", "उम्र (बड़े पहले)", "वय (मोठे आधी)")
 }

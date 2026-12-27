@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.utkarshkabra.mangalsarthi.data.Duty
 import com.utkarshkabra.mangalsarthi.data.Event
+import com.utkarshkabra.mangalsarthi.data.Groups
 import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Links
 import com.utkarshkabra.mangalsarthi.data.Occasion
@@ -62,28 +63,28 @@ import com.utkarshkabra.mangalsarthi.i18n.*
  * (Sevas.resolve turns keys into people when the choice is saved).
  */
 
-private class Choice(val key: String, val name: String, val sub: String, val group: String, val yatri: Boolean, val matches: (String) -> Boolean)
+private class Choice(val key: String, val name: String, val sub: String, val guestId: String?, val yatri: Boolean, val matches: (String) -> Boolean)
 
 /** Everyone who can be chosen: the People list (with number and group for those on the yatra), then the other yatris. */
-private fun choices(o: Occasion, s: Strings): List<Choice> {
+private fun choices(o: Occasion, s: Strings, yatrisOnly: Boolean): List<Choice> {
     val links = Links.of(o)
     fun sub(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString(" · ")
     fun number(no: Int) = if (no > 0) "#$no" else ""
     val people = o.people.sortedBy { it.name }.map { p ->
         val g = links.guest(p)
-        Choice(p.id, p.name, sub(number(g?.no ?: 0), Phones.pretty(p.phone), g?.through.orEmpty()), g?.through?.trim().orEmpty(), false) { q ->
+        Choice(p.id, p.name, sub(number(g?.no ?: 0), Phones.pretty(p.phone), g?.through.orEmpty()), g?.id, false) { q ->
             HindiNames.matches(p, q) || (g != null && (Stays.matches(g, q) || (g.no > 0 && g.no.toString() == q.trim().removePrefix("#"))))
         }
     }
-    val yatris = o.guests.filter { links.person(it) == null }
+    val yatris = o.guests.filter { yatrisOnly || links.person(it) == null }
         .sortedWith(compareBy({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.name }))
         .map { g ->
-            val mate = links.mate(g)?.let { s.teamSameNumber(it.name) }.orEmpty()
-            Choice("g:" + g.id, g.name, sub(number(g.no), Phones.pretty(g.phone), g.through, mate), g.through.trim(), true) { q ->
+            val mate = if (yatrisOnly) "" else links.mate(g)?.let { s.teamSameNumber(it.name) }.orEmpty()
+            Choice("g:" + g.id, g.name, sub(number(g.no), Phones.pretty(g.phone), g.through, mate), g.id, true) { q ->
                 Stays.matches(g, q) || (g.no > 0 && g.no.toString() == q.trim().removePrefix("#"))
             }
         }
-    return people + yatris
+    return if (yatrisOnly) yatris else people + yatris
 }
 
 /** The name behind a key. */
@@ -92,7 +93,8 @@ fun nameOfKey(o: Occasion, key: String): String =
 
 /**
  * The full-screen people picker. [busy] says what else a person has at that time ("" when free). [top] and
- * [bottom] get the keys chosen so far. [onSave] gets the people's ids.
+ * [bottom] get the keys chosen so far. [onSave] gets the people's ids. With [yatrisOnly] the list is the yatris
+ * alone, and [onSave] gets their own ids; nobody is added to the People list. [head] stays above the search.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,16 +107,22 @@ fun TeamPicker(
     busy: (String) -> String = { "" },
     top: @Composable (List<String>) -> Unit = {},
     bottom: @Composable (List<String>) -> Unit = {},
+    yatrisOnly: Boolean = false,
+    canSave: Boolean = true,
+    head: @Composable () -> Unit = {},
     onSave: (List<String>) -> Unit,
 ) {
     val s = S
-    val all = remember(o, s) { choices(o, s) }
-    val groups = remember(all) { all.filter { it.group.isNotBlank() }.groupingBy { it.group }.eachCount().toSortedMap() }
+    val all = remember(o, s) { choices(o, s, yatrisOnly) }
+    // Groups made in the app, and apart from them the yatris each person referred.
+    val own = remember(o) { Groups.own(o).filter { it.guests.isNotEmpty() } }
+    val referred = remember(o) { Groups.referred(o) }
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf("") }
     var showAll by remember { mutableStateOf(false) }
-    val picked = remember { mutableStateListOf<String>().apply { addAll(selected.filter { o.person(it) != null }) } }
-    val inGroup = all.filter { group.isBlank() || it.group == group }
+    val picked = remember { mutableStateListOf<String>().apply { addAll(selected.filter { nameOfKey(o, it).isNotBlank() }) } }
+    val members = (own + referred).firstOrNull { it.key == group }?.ids
+    val inGroup = all.filter { members == null || it.guestId in members }
     val shown = inGroup.filter { query.isBlank() || it.matches(query) }
     fun toggle(key: String) { if (key in picked) picked.remove(key) else picked.add(key) }
 
@@ -128,15 +136,12 @@ fun TeamPicker(
                         val line = subtitle(picked.size)
                         if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { onSave(Sevas.resolve(o.id, picked.toList())) }) { Text(s.save, fontWeight = FontWeight.Bold) }
+                    TextButton(enabled = canSave, onClick = { onSave(if (yatrisOnly) picked.map { it.drop(2) } else Sevas.resolve(o.id, picked.toList())) }) { Text(s.save, fontWeight = FontWeight.Bold) }
                 }
+                head()
                 SearchPill(query, { query = it }, s.search, Modifier.padding(horizontal = 12.dp))
-                if (groups.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item(key = "all") { FilterChip(selected = group.isBlank(), onClick = { group = "" }, label = { Text(s.teamEveryone) }) }
-                    items(groups.entries.map { it.key to it.value }, key = { "x" + it.first }) { (g, n) ->
-                        FilterChip(selected = group == g, onClick = { group = if (group == g) "" else g }, label = { Text("$g · $n", maxLines = 1) })
-                    }
-                }
+                SetChips(s.groupsTitle, own, group) { group = it }
+                SetChips(s.throughLabel, referred, group) { group = it }
                 HorizontalDivider()
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)) {
                     item(key = "top") { top(picked.toList()) }
@@ -161,7 +166,7 @@ fun TeamPicker(
                             }
                         }
                     }
-                    if (group.isNotBlank()) item(key = "whole") {
+                    if (members != null) item(key = "whole") {
                         val keys = inGroup.map { it.key }
                         val missing = keys.filter { it !in picked }
                         if (missing.isNotEmpty()) FilledTonalButton(onClick = { picked.addAll(missing) }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
@@ -193,6 +198,18 @@ fun TeamPicker(
                 }
                 bottom(picked.toList())
             }
+        }
+    }
+}
+
+/** One line of groups to choose from, with its name in front. Tapping the chosen one again shows everybody. */
+@Composable
+fun SetChips(title: String, sets: List<Groups.Set>, chosen: String, onPick: (String) -> Unit) {
+    if (sets.isEmpty()) return
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        item(key = "title") { Text("$title:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary) }
+        items(sets, key = { it.key }) { g ->
+            FilterChip(selected = chosen == g.key, onClick = { onPick(if (chosen == g.key) "" else g.key) }, label = { Text(g.name + " · " + g.guests.size, maxLines = 1) })
         }
     }
 }
@@ -276,31 +293,36 @@ fun GiveDutyDialog(o: Occasion, keys: List<String>, from: Duty? = null, onDismis
     )
 }
 
-/** Which group the chosen yatris go in: one that exists, a new one, or none. */
+/** Adds the chosen yatris to a group: one that exists, or a new one by name. Their other groups stay. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PutInGroupDialog(o: Occasion, count: Int, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun PutInGroupDialog(o: Occasion, guestIds: List<String>, onDismiss: () -> Unit, onDone: () -> Unit) {
     val s = S
     var name by remember { mutableStateOf("") }
-    val groups = remember(o) { o.guests.map { it.through.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
+    val groups = remember(o) { Groups.own(o) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.putInGroup + " ($count)") },
+        title = { Text(s.putInGroup + if (guestIds.size > 1) " (${guestIds.size})" else "") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(s.groupOneOnly, style = MaterialTheme.typography.bodySmall)
+                Text(s.groupKeepsPeople, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(name, { name = it }, label = { Text(s.groupNew) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                LazyColumn(Modifier.weight(1f, fill = false)) {
+                if (groups.isNotEmpty()) LazyColumn(Modifier.weight(1f, fill = false)) {
                     item(key = "groups") {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            groups.forEach { g -> FilterChip(selected = name.trim() == g, onClick = { name = g }, label = { Text(g) }) }
+                            groups.forEach { g -> FilterChip(selected = name.trim() == g.name, onClick = { name = g.name }, label = { Text(g.name + " · " + g.guests.size) }) }
                         }
                     }
                 }
-                TextButton(onClick = { onPick("") }) { Text(s.groupNone, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onPick(name.trim()) }) { Text(s.save, fontWeight = FontWeight.Bold) } },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val old = groups.firstOrNull { it.name.trim() == name.trim() }?.group
+                if (old != null) Groups.add(o.id, old.id, guestIds) else Groups.save(o.id, null, name, guestIds)
+                onDone()
+            }) { Text(s.save, fontWeight = FontWeight.Bold) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
     )
 }

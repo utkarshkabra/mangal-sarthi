@@ -106,7 +106,7 @@ fun Strings.memberNo(n: Int): String = "#$n"
 val Strings.genderMale: String get() = pick("Male", "पुरुष", "पुरुष")
 val Strings.genderFemale: String get() = pick("Female", "महिला", "महिला")
 fun Strings.ageYears(n: Int): String = pick("$n yrs", "$n वर्ष", "$n वर्षे")
-val Strings.throughLabel: String get() = pick("Group (through)", "समूह (किसके द्वारा)", "गट (कोणामार्फत)")
+val Strings.throughLabel: String get() = pick("Referred by", "किसके द्वारा", "कोणामार्फत")
 val Strings.seatsTitle: String get() = pick("Seats", "सीटें", "सीट")
 val Strings.noTicket: String get() = pick("No ticket", "टिकट नहीं", "तिकीट नाही")
 val Strings.editSeat: String get() = pick("Seat", "सीट", "सीट")
@@ -123,7 +123,6 @@ val Strings.memberNoLabel: String get() = pick("Member no. (S N)", "सदस्
 val Strings.ageLabel: String get() = pick("Age", "उम्र", "वय")
 val Strings.nameLabel: String get() = pick("Name", "नाम", "नाव")
 val Strings.roomTitle: String get() = pick("Room", "कमरा", "खोली")
-val Strings.allGroups: String get() = pick("All groups", "सब समूह", "सर्व गट")
 val Strings.openYatri: String get() = pick("Open", "खोलें", "उघडा")
 
 // ---------- kurta ----------
