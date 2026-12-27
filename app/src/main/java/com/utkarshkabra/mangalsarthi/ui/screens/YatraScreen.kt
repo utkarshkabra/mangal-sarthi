@@ -51,9 +51,11 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateListOf
+import com.utkarshkabra.mangalsarthi.data.Groups
 import com.utkarshkabra.mangalsarthi.data.Guest
+import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
+import androidx.compose.material.icons.automirrored.filled.Chat
 import com.utkarshkabra.mangalsarthi.data.Links
-import com.utkarshkabra.mangalsarthi.data.Yatris
 import com.utkarshkabra.mangalsarthi.ui.components.GiveDutyDialog
 import com.utkarshkabra.mangalsarthi.ui.components.PutInGroupDialog
 import androidx.compose.material3.DropdownMenu
@@ -191,12 +193,14 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     val s = S
     var query by rememberSaveable { mutableStateOf("") }
     var noRoomOnly by rememberSaveable { mutableStateOf(false) }
-    var group by rememberSaveable { mutableStateOf("") }
-    var groupMenu by remember { mutableStateOf(false) }
+    // Shown: one group, or the yatris one person referred ("" for everybody).
+    var set by rememberSaveable { mutableStateOf("") }
     // With stops: everyone still missing a room at some stop.
     val waiting = o.missingRoom()
-    val groups = o.guests.map { it.through }.filter { it.isNotBlank() }.distinct().sorted()
-    val base = (if (noRoomOnly) waiting else o.guests).filter { group.isBlank() || it.through == group }
+    val own = remember(o) { Groups.own(o) }
+    val referred = remember(o) { Groups.referred(o) }
+    val shownSet = (own + referred).firstOrNull { it.key == set }
+    val base = (if (noRoomOnly) waiting else o.guests).filter { shownSet == null || it.id in shownSet.ids }
     val q = query.trim()
     val list = base.filter {
         Stays.matches(it, query) || (q.isNotBlank() && (it.from.contains(q, ignoreCase = true) || it.through.contains(q, ignoreCase = true) || (it.no > 0 && it.no.toString() == q.removePrefix("#"))))
@@ -212,10 +216,9 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
     fun keysOf(guests: List<Guest>) = guests.map { Links.of(o).key(it) }
     BackHandler(picking) { picking = false; chosen.clear() }
 
-    if (grouping) PutInGroupDialog(o, chosen.size, onDismiss = { grouping = false }) { name ->
-        Yatris.setGroup(o.id, chosen.toSet(), name)
-        grouping = false; picking = false; chosen.clear()
-    }
+    var addingGroup by remember { mutableStateOf(false) }
+    if (addingGroup) GroupEditor(o, null) { addingGroup = false }
+    if (grouping) PutInGroupDialog(o, chosen.toList(), onDismiss = { grouping = false }) { grouping = false; picking = false; chosen.clear() }
     giving?.let { keys -> GiveDutyDialog(o, keys, onDismiss = { giving = null }) { giving = null; picking = false; chosen.clear() } }
 
     Column(Modifier.fillMaxSize()) {
@@ -229,6 +232,9 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(enabled = chosen.isNotEmpty(), onClick = { grouping = true }, modifier = Modifier.weight(1f)) { Text(s.putInGroup, maxLines = 1) }
                 FilledTonalButton(enabled = chosen.isNotEmpty(), onClick = { giving = keysOf(o.guests.filter { it.id in chosen }) }, modifier = Modifier.weight(1f)) { Text(s.giveDuty, maxLines = 1) }
+                FilledTonalButton(enabled = chosen.isNotEmpty(), onClick = { nav.navigate(Routes.sendDetails(o.id, Groups.keyFor(chosen))) }) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = s.sendDetails, tint = WhatsAppGreen)
+                }
             }
         }
     }
@@ -242,19 +248,22 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !noRoomOnly, onClick = { noRoomOnly = false }, label = { Text(s.allYatrisChip(o.guests.sumOf { it.count })) })
                 FilterChip(selected = noRoomOnly, onClick = { noRoomOnly = true }, label = { Text(if (hasStops(o)) s.roomStillNeededChip(waiting.sumOf { it.count }) else s.noRoomChip(waiting.sumOf { it.count })) })
-                if (groups.isNotEmpty()) Box {
-                    FilterChip(
-                        selected = group.isNotBlank(),
-                        onClick = { groupMenu = true },
-                        label = { Text(group.ifBlank { s.allGroups }, maxLines = 1) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                    )
-                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                        DropdownMenuItem(text = { Text(s.allGroups) }, onClick = { group = ""; groupMenu = false })
-                        groups.forEach { g ->
-                            DropdownMenuItem(text = { Text(g + " · " + o.guests.count { it.through == g }) }, onClick = { group = g; groupMenu = false })
-                        }
-                    }
+                if (own.isNotEmpty()) SetMenu(s.groupsTitle, s.allGroupsFilter, own, set) { set = it }
+                if (referred.isNotEmpty()) SetMenu(s.throughLabel, s.allReferred, referred, set) { set = it }
+            }
+        }
+        // Groups: open them, or make one straight away.
+        if (o.guests.isNotEmpty() && (canEdit || own.isNotEmpty())) item(key = "groups") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { nav.navigate(Routes.groups(o.id)) }, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Group, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.groupsTitle + if (own.isNotEmpty()) " · ${own.size}" else "", maxLines = 1, fontWeight = FontWeight.Bold)
+                }
+                if (canEdit) FilledTonalButton(onClick = { addingGroup = true }, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.newGroup, maxLines = 1, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -266,12 +275,20 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
                     leadingIcon = { Icon(Icons.Default.Checklist, contentDescription = null) },
                     shape = RoundedCornerShape(12.dp),
                 )
-                if (canEdit && !picking && group.isNotBlank()) AssistChip(
-                    onClick = { giving = keysOf(o.guests.filter { it.through == group }) },
-                    label = { Text(s.giveGroupDuty) },
-                    leadingIcon = { Icon(Icons.Default.Group, contentDescription = null) },
-                    shape = RoundedCornerShape(12.dp),
-                )
+                if (canEdit && !picking && shownSet != null && shownSet.guests.isNotEmpty()) {
+                    AssistChip(
+                        onClick = { giving = keysOf(shownSet.guests) },
+                        label = { Text(shownSet.name + ": " + s.giveDuty) },
+                        leadingIcon = { Icon(Icons.Default.Group, contentDescription = null) },
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    AssistChip(
+                        onClick = { nav.navigate(Routes.sendDetails(o.id, shownSet.key)) },
+                        label = { Text(shownSet.name + ": " + s.sendDetails) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = WhatsAppGreen) },
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
                 if (canEdit) AssistChip(
                     onClick = { nav.navigate(Routes.charts(o.id)) },
                     label = { Text(s.chartsFill) },
@@ -324,6 +341,8 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
                             g.phone.ifBlank { null },
                         ).joinToString(" · ")
                         if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val inGroups = own.filter { g.id in it.ids }
+                        if (inGroups.isNotEmpty()) Text("👥 " + inGroups.joinToString(" · ") { it.name }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         val seats = g.tickets.mapNotNull { t -> rideNames[t.rideId]?.let { it + ": " + s.ticketText(t) } }
                         if (seats.isNotEmpty()) Text("🚆 " + seats.joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         // Every stay in travel order, then the stops still without a room.
@@ -340,6 +359,25 @@ fun YatrisTab(nav: NavController, o: Occasion, canEdit: Boolean) {
             }
         }
     }
+    }
+}
+
+/** A filter chip that opens a list of groups. */
+@Composable
+private fun SetMenu(title: String, all: String, sets: List<Groups.Set>, chosen: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val on = sets.firstOrNull { it.key == chosen }
+    Box {
+        FilterChip(
+            selected = on != null,
+            onClick = { open = true },
+            label = { Text(on?.name ?: title, maxLines = 1) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(all) }, onClick = { onPick(""); open = false })
+            sets.forEach { g -> DropdownMenuItem(text = { Text(g.name + " · " + g.guests.size) }, onClick = { onPick(g.key); open = false }) }
+        }
     }
 }
 
