@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.utkarshkabra.mangalsarthi.data.Event
+import com.utkarshkabra.mangalsarthi.data.Groups
 import com.utkarshkabra.mangalsarthi.data.Guest
 import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Journey
@@ -66,6 +70,8 @@ import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.PutInGroupDialog
+import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 
 /** One yatri: number, group, phone, their seat on every train and bus, their room, and their kurta. */
@@ -83,6 +89,7 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
     var roomFor by remember { mutableStateOf<com.utkarshkabra.mangalsarthi.data.Stay?>(null) }
     var roomAnywhere by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var grouping by remember { mutableStateOf(false) }
     val rides = Journeys.of(o)
     val stays = o.roomsOf(g)
 
@@ -114,6 +121,11 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                     )
                     if (who.isNotEmpty()) Text(who.joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
                     if (g.through.isNotBlank()) Text(s.throughLabel + ": " + g.through, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    val groups = Groups.of(o, g)
+                    if (groups.isNotEmpty() || canEdit) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        groups.forEach { t -> AssistChip(onClick = { nav.navigate(Routes.group(o.id, "g:" + t.id)) }, label = { Text("👥 " + t.name) }) }
+                        if (canEdit) AssistChip(onClick = { grouping = true }, label = { Text("+ " + s.putInGroup) })
+                    }
                     if (g.tags.isNotEmpty()) Text(g.tags.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                     if (g.aadhaar4.isNotBlank()) Text(s.aadhaarShown(g.aadhaar4), style = MaterialTheme.typography.bodyMedium)
                     if (g.phone.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,6 +136,16 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
                         }
                     }
                 }
+            }
+
+            // ---- all of it on WhatsApp ----
+            if (canEdit) Button(
+                onClick = { nav.navigate(Routes.sendDetails(o.id, Groups.keyFor(listOf(g.id)))) },
+                colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen), shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(s.sendDetails, fontWeight = FontWeight.Bold)
             }
 
             // ---- seats ----
@@ -167,6 +189,7 @@ fun YatriScreen(nav: NavController, occId: String, guestId: String) {
             KurtaPicker(g, canEdit) { size, given -> Yatris.update(o.id, g.id) { it.copy(kurta = size, kurtaGiven = given) } }
         }
     }
+    if (grouping) PutInGroupDialog(o, listOf(g.id), onDismiss = { grouping = false }) { grouping = false }
     roomFor?.let { st -> MoveGuest(o, g, at = st) { roomFor = null } }
     if (roomAnywhere) MoveGuest(o, g) { roomAnywhere = false }
     if (editing) YatriDialog(g, onDelete = { editing = false; confirmDelete = true }) { changed -> changed?.let { c -> Yatris.update(o.id, g.id) { c } }; editing = false }

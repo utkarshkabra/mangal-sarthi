@@ -69,6 +69,9 @@ import com.utkarshkabra.mangalsarthi.ui.screens.OccasionSettingsScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.OnboardingScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.PasteListScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.SettingsScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.GroupScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.GroupsScreen
+import com.utkarshkabra.mangalsarthi.ui.screens.SendDetailsScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.SevaHubScreen
 import com.utkarshkabra.mangalsarthi.ui.screens.SevaScreen
 import com.utkarshkabra.mangalsarthi.ui.theme.MangalTheme
@@ -113,6 +116,10 @@ object Routes {
     fun sevas(occ: String, add: Boolean = false) = "sevas/$occ/${if (add) 1 else 0}"
     /** One सेवा पारी, turn by turn. */
     fun seva(occ: String, ev: String) = "seva/$occ/$ev"
+    /** Groups of yatris; one of them (or everyone one person referred, or some yatris) by its key. */
+    fun groups(occ: String) = "groups/$occ"
+    fun group(occ: String, key: String) = "group/$occ/" + android.net.Uri.encode(key)
+    fun sendDetails(occ: String, key: String) = "details/$occ/" + android.net.Uri.encode(key)
 }
 
 @Composable
@@ -258,6 +265,9 @@ private fun MainNav() {
         composable("yatri/{occ}/{guest}") { YatriScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("guest") ?: "") }
         composable("coaches/{occ}/{ev}") { CoachScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
         composable("kurta/{occ}") { KurtaScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("groups/{occ}") { GroupsScreen(nav, it.arguments?.getString("occ") ?: "") }
+        composable("group/{occ}/{key}") { GroupScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("key") ?: "") }
+        composable("details/{occ}/{key}") { SendDetailsScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("key") ?: "") }
         composable("sevas/{occ}/{add}") { SevaHubScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("add") == "1") }
         composable("seva/{occ}/{ev}") { SevaScreen(nav, it.arguments?.getString("occ") ?: "", it.arguments?.getString("ev") ?: "") }
     }
