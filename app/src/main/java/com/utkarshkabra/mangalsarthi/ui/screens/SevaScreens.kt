@@ -41,6 +41,7 @@ import com.utkarshkabra.mangalsarthi.data.Dates
 import com.utkarshkabra.mangalsarthi.data.Duty
 import com.utkarshkabra.mangalsarthi.data.Event
 import com.utkarshkabra.mangalsarthi.data.Guest
+import com.utkarshkabra.mangalsarthi.data.Groups
 import com.utkarshkabra.mangalsarthi.data.HindiNames
 import com.utkarshkabra.mangalsarthi.data.Links
 import com.utkarshkabra.mangalsarthi.data.Occasion
@@ -59,6 +60,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.ConfirmDelete
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.GiveDutyDialog
+import com.utkarshkabra.mangalsarthi.ui.components.SetChips
 import com.utkarshkabra.mangalsarthi.ui.components.TeamPicker
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.RoundAction
@@ -642,9 +644,11 @@ private fun SpreadDialog(o: Occasion, e: Event, onDone: () -> Unit) {
     // People already in this seva start chosen.
     val picked = remember { mutableStateListOf<String>().apply { addAll(e.duties.flatMap { it.personIds }.distinct()) } }
     val yatris = remember(o) { o.guests.filter { Sevas.personFor(o, it) == null } }
-    val groups = remember(o) { o.guests.map { it.through.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
-    val people = o.people.filter { HindiNames.matches(it, query) && (group.isBlank() || Sevas.guestFor(o, it)?.through?.trim() == group) }.sortedBy { it.name }
-    val guests = yatris.filter { Stays.matches(it, query) && (group.isBlank() || it.through.trim() == group) }
+    val own = remember(o) { Groups.own(o).filter { it.guests.isNotEmpty() } }
+    val referred = remember(o) { Groups.referred(o) }
+    val members = (own + referred).firstOrNull { it.key == group }?.ids
+    val people = o.people.filter { HindiNames.matches(it, query) && (members == null || Sevas.guestFor(o, it)?.id in members) }.sortedBy { it.name }
+    val guests = yatris.filter { Stays.matches(it, query) && (members == null || it.id in members) }
         .sortedWith(compareBy({ if (it.no > 0) it.no else Int.MAX_VALUE }, { it.name }))
     val plan = remember(o, picked.toList()) { Sevas.spread(o, e, picked.toList()) }
     val places = plan.entries.sumOf { (id, list) -> list.size - (e.duties.firstOrNull { it.id == id }?.personIds?.size ?: 0) }
@@ -657,10 +661,8 @@ private fun SpreadDialog(o: Occasion, e: Event, onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(s.sevaSpreadHelp, style = MaterialTheme.typography.bodySmall)
                 SearchPill(query, { query = it }, s.search)
-                if (groups.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = group.isBlank(), onClick = { group = "" }, label = { Text(s.allGroups) })
-                    groups.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g, maxLines = 1) }) }
-                }
+                SetChips(s.groupsTitle, own, group) { group = it }
+                SetChips(s.throughLabel, referred, group) { group = it }
                 Row {
                     TextButton(onClick = {
                         (people.map { it.id } + guests.map { "g:" + it.id }).forEach { if (it !in picked) picked.add(it) }
