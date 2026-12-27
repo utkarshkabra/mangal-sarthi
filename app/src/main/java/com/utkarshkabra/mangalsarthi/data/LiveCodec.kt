@@ -27,7 +27,7 @@ internal object LiveCodec {
     fun meta(o: Occasion): JsonObject {
         val obj = AppJson.encodeToJsonElement(
             Occasion.serializer(),
-            o.copy(events = emptyList(), people = emptyList(), vendors = emptyList(), deleted = emptyList(), stays = emptyList(), guests = emptyList()),
+            o.copy(events = emptyList(), people = emptyList(), vendors = emptyList(), deleted = emptyList(), stays = emptyList(), guests = emptyList(), groups = emptyList()),
         ).jsonObject
         return JsonObject(obj - "i")
     }
@@ -53,6 +53,8 @@ internal object LiveCodec {
             }
         }
         for (g in o.guests) out["g_${g.id}"] = "g" to AppJson.encodeToJsonElement(Guest.serializer(), g).jsonObject
+        // Groups of yatris: also a kind of their own, which older app versions leave alone.
+        for (t in o.groups) out["t_${t.id}"] = "t" to AppJson.encodeToJsonElement(YatriGroup.serializer(), t).jsonObject
         return out
     }
 
@@ -92,6 +94,7 @@ internal object LiveCodec {
         val stays = ArrayList<Pair<String, JsonObject>>()
         val rooms = ArrayList<Triple<String, String, JsonObject>>()
         val guests = ArrayList<Pair<String, JsonObject>>()
+        val groups = ArrayList<Pair<String, JsonObject>>()
         for (doc in items) {
             val id = doc.id.substringAfter('_')
             val obj = JsonObject(open(key, doc.id, doc.fields) + ("i" to JsonPrimitive(id)))
@@ -109,6 +112,7 @@ internal object LiveCodec {
                     rooms += Triple(id, sv, JsonObject(obj - "sv"))
                 }
                 "g" -> guests += id to obj
+                "t" -> groups += id to obj
             }
         }
         // Keep the order this phone already shows; new items go at the end.
@@ -132,6 +136,7 @@ internal object LiveCodec {
             metaObj + mapOf(
                 "sy" to stayArray,
                 "gs" to JsonArray(ordered(guests, local?.guests.orEmpty().map { it.id }).map { it.second }),
+                "gr" to JsonArray(ordered(groups, local?.groups.orEmpty().map { it.id }).map { it.second }),
                 "i" to JsonPrimitive(occId),
                 "e" to eventArray,
                 "p" to JsonArray(ordered(people, local?.people.orEmpty().map { it.id }).map { it.second }),

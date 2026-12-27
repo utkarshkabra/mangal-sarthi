@@ -51,6 +51,7 @@ object Snapshots {
             earlier.vendors.forEach { add(it.id) }
             earlier.stays.forEach { st -> add(st.id); st.rooms.forEach { add(it.id) } }
             earlier.guests.forEach { add(it.id) }
+            earlier.groups.forEach { add(it.id) }
         }
         val now = System.currentTimeMillis()
         Repo.saveEdit(
@@ -64,6 +65,8 @@ object Snapshots {
                 vendors = earlier.vendors.map { it.copy(updatedAt = now) },
                 stays = earlier.stays.map { st -> st.copy(updatedAt = now, rooms = st.rooms.map { it.copy(updatedAt = now) }) },
                 guests = earlier.guests.map { it.copy(updatedAt = now) },
+                // A copy from before the app had groups must not take today's groups away.
+                groups = earlier.groups.ifEmpty { current.groups }.map { it.copy(updatedAt = now) },
             ),
         )
     }

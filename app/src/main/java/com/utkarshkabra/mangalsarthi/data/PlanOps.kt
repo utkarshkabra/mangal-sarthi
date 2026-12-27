@@ -27,6 +27,7 @@ object PlanOps {
                 winner.copy(rooms = mergeById(a.rooms, b.rooms, deleted, { it.id }, { it.updatedAt }, null))
             },
             guests = mergeById(local.guests, incoming.guests, deleted, { it.id }, { it.updatedAt }, null),
+            groups = mergeById(local.groups, incoming.groups, deleted, { it.id }, { it.updatedAt }, null),
             deleted = deleted.toList(),
             version = maxOf(local.version, incoming.version),
             updatedAt = maxOf(local.updatedAt, incoming.updatedAt),

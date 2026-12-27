@@ -48,7 +48,7 @@ object WhatsApp {
 
     /** Opens a chat with one person (10-digit Indian number) with the text ready. */
     fun chat(context: Context, phone: String, text: String) {
-        if (text.contains(PlanLink.MARKER) && installed(context) != null) {
+        if ((text.contains(PlanLink.MARKER) || text.length > 1800) && installed(context) != null) {
             share(context, text, jid = "91$phone@s.whatsapp.net")
             return
         }

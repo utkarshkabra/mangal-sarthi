@@ -44,6 +44,8 @@ data class Occasion(
     @SerialName("ky") val kind: String = "",
     /** The organiser said this yatra needs no सेवा पारी: the "add" badge is not shown. */
     @SerialName("nsv") val noSeva: Boolean = false,
+    /** Groups of yatris the organisers made themselves ("पाठ टीम 1"); not the same as [Guest.through]. */
+    @SerialName("gr") val groups: List<YatriGroup> = emptyList(),
 ) {
     companion object {
         const val YATRA = "yatra"
@@ -227,6 +229,16 @@ data class Duty(
     }
 }
 
+/** A group of yatris made in the app. A yatri can be in any number of them. */
+@Serializable
+data class YatriGroup(
+    @SerialName("i") val id: String,
+    @SerialName("n") val name: String,
+    /** Yatris' ids; one who has since been deleted is simply not shown. */
+    @SerialName("g") val members: List<String> = emptyList(),
+    @SerialName("u") val updatedAt: Long = 0,
+)
+
 /**
  * A seva kept going in turns, like a 24-hour अखंड रामायण पाठ or bhajan. It starts at its event's date and time
  * and runs to [endDate] [endTime], in turns of [turnMin] minutes, with [need] people sitting in each turn.
@@ -328,7 +340,7 @@ data class Guest(
     /** "M" or "F". */
     @SerialName("gd") val gender: String = "",
     @SerialName("ag") val age: Int = 0,
-    /** Who brought this yatri in: the group head written on the lists ("R BALDI", "RINKU G"). */
+    /** Who referred this yatri: the name written on the organisers' lists. Not a group; see [YatriGroup]. */
     @SerialName("th") val through: String = "",
     /** Their seat (or waiting status) on each train or bus. */
     @SerialName("tk") val tickets: List<Ticket> = emptyList(),
