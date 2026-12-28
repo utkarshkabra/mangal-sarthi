@@ -267,10 +267,9 @@ internal fun SevaEntryCard(nav: NavController, o: Occasion) {
 internal fun YatriSevaSection(nav: NavController, o: Occasion, g: Guest) {
     val s = S
     if (o.sevas().isEmpty()) return
-    val own = Sevas.personFor(o, g)
-    // "सुरेश जी" may be in the People list as "गुड्डू जी": those turns show with that name.
-    val p = own ?: Links.of(o).mate(g)
-    val turns = if (p == null) emptyList() else o.sevas().flatMap { e -> e.duties.filter { p.id in it.personIds }.map { e to it } }.sortedBy { Sevas.turnStart(it.second) }
+    // Turns under any of their entries in the People list.
+    val entries = Links.of(o).entries(g)
+    val turns = o.sevas().flatMap { e -> e.duties.filter { d -> entries.any { it.first.id in d.personIds } }.map { e to it } }.sortedBy { Sevas.turnStart(it.second) }
     Text(s.sevaMine, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
     if (turns.isEmpty()) Text(s.sevaNoTurns, color = MaterialTheme.colorScheme.onSurfaceVariant)
     turns.forEach { (e, d) ->
@@ -283,7 +282,9 @@ internal fun YatriSevaSection(nav: NavController, o: Occasion, g: Guest) {
                 Icon(Icons.Default.SelfImprovement, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (own == null && p != null) e.name + " · " + p.name else e.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // "सुरेश जी" may be in the People list as "गुड्डू जी": those turns show with that name.
+                    val under = entries.filter { it.first.id in d.personIds }.let { mine -> if (mine.any { it.second.isBlank() }) "" else mine.first().second }
+                    Text(if (under.isNotBlank()) e.name + " · " + under else e.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(turnWhen(s, e, d), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
