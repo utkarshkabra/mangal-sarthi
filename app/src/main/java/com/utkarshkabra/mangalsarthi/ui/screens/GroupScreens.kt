@@ -217,6 +217,7 @@ fun SendDetailsScreen(nav: NavController, occId: String, key: String) {
     val available = remember(o, people) { YatriDetails.available(o, people) }
     val parts = available.filter { it.name !in off.split(",") }.toSet()
     val missing = if (YatriDetails.Part.STAY in parts) YatriDetails.roomMissing(o, people) else emptyList()
+    val noTurn = remember(o, people) { YatriDetails.turnMissing(o, people) }
     fun names(list: List<Guest>) = list.take(5).joinToString(", ") { it.name } + if (list.size > 5) "…" else ""
 
     Scaffold(topBar = { MsTopBar(s.sendDetails, subtitle = set.name.ifBlank { s.groupPeople(set.guests.size) }, onBack = { nav.popBackStack() }) }) { pad ->
@@ -244,6 +245,7 @@ fun SendDetailsScreen(nav: NavController, occId: String, key: String) {
                         }
                         if (!each) Tick(mobiles, s.sendWithMobiles) { mobiles = it }
                     } else if (family.isNotEmpty()) Tick(withFamily, s.sendFamily(names(family))) { withFamily = it }
+                    if (noTurn.isNotEmpty()) Text("⚠ " + s.sendTurnMissing(noTurn.size, names(noTurn)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
                     if (missing.isNotEmpty()) Text("⚠ " + s.sendRoomMissing(missing.size, names(missing)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
                 }
             }

@@ -2,6 +2,7 @@ package com.utkarshkabra.mangalsarthi.share
 
 import com.utkarshkabra.mangalsarthi.data.Duty
 import com.utkarshkabra.mangalsarthi.data.Event
+import com.utkarshkabra.mangalsarthi.data.Groups
 import com.utkarshkabra.mangalsarthi.data.Guest
 import com.utkarshkabra.mangalsarthi.data.Journey
 import com.utkarshkabra.mangalsarthi.data.Journeys
@@ -74,16 +75,30 @@ object YatriDetails {
 
     private fun startsAt(e: Event, place: String): Boolean = place.isNotBlank() && from(e).let { it.isNotBlank() && (it.contains(place, true) || place.contains(it, true)) }
 
-    private fun duties(o: Occasion, g: Guest): List<Pair<Event, Duty>> {
-        val p = Links.of(o).person(g) ?: return emptyList()
-        return o.workDuties().filter { p.id in it.second.personIds }
-            .sortedWith(compareBy({ (it.second.startDate() ?: it.first.localDate())?.toString() ?: "9999" }, { (it.second.localTime() ?: it.first.localTime())?.toString() ?: "99" }))
+    /** A duty or turn of a yatri. [under]: the other name it was given under ("" when it is their own). */
+    private class Job(val event: Event, val duty: Duty, val under: String)
+
+    /** Those of [all] given to this yatri, under whichever of their entries in the People list; each one once. */
+    private fun jobs(o: Occasion, g: Guest, all: List<Pair<Event, Duty>>): List<Job> {
+        val entries = Links.of(o).entries(g)
+        return all.mapNotNull { (e, d) ->
+            val mine = entries.filter { it.first.id in d.personIds }
+            if (mine.isEmpty()) null else Job(e, d, if (mine.any { it.second.isBlank() }) "" else mine.first().second)
+        }
     }
 
-    private fun turns(o: Occasion, g: Guest): List<Pair<Event, Duty>> {
-        val p = Links.of(o).person(g) ?: return emptyList()
-        return o.sevas().flatMap { e -> e.duties.filter { p.id in it.personIds }.map { e to it } }.sortedBy { Sevas.turnStart(it.second) }
-    }
+    private fun duties(o: Occasion, g: Guest): List<Job> = jobs(o, g, o.workDuties())
+        .sortedWith(compareBy({ (it.duty.startDate() ?: it.event.localDate())?.toString() ?: "9999" }, { (it.duty.localTime() ?: it.event.localTime())?.toString() ?: "99" }))
+
+    private fun turns(o: Occasion, g: Guest): List<Job> = jobs(o, g, o.sevas().flatMap { e -> e.duties.map { e to it } }).sortedBy { Sevas.turnStart(it.duty) }
+
+    /** Yatris with no सेवा पारी turn, when this yatra has any: for the sender to know before sending. */
+    fun turnMissing(o: Occasion, guests: List<Guest>): List<Guest> =
+        if (o.sevas().all { it.duties.isEmpty() }) emptyList() else guests.filter { turns(o, it).isEmpty() }
+
+    /** "👥 समूह: राम मंडल": the groups a yatri is in, other than the one the message is for. */
+    private fun groups(s: Strings, o: Occasion, g: Guest, except: String = ""): String =
+        Groups.of(o, g).map { it.name }.filter { it != except }.joinToString(", ").let { if (it.isBlank()) "" else "\n👥 " + s.detailGroup(it) }
 
     // ---------- Pieces of text ----------
 
@@ -142,6 +157,8 @@ object YatriDetails {
 
     private fun paren(text: String) = if (text.isBlank()) "" else " ($text)"
 
+    private fun under(s: Strings, j: Job) = if (j.under.isBlank()) "" else " – " + s.detailUnder(j.under)
+
     private fun ask(s: Strings, o: Occasion): String {
         val who = listOf(o.organizerName, Phones.pretty(o.organizerPhone)).filter { it.isNotBlank() }.joinToString(" ")
         return if (who.isBlank()) "" else "\n\n" + s.detailAsk(who)
@@ -151,6 +168,7 @@ object YatriDetails {
 
     fun one(s: Strings, o: Occasion, g: Guest, parts: Set<Part>): String = buildString {
         append(s.detailHello(g.name, o.name))
+        groups(s, o, g).let { if (it.isNotBlank()) append("\n").append(it) }
         if (Part.RIDES in parts) rides(o, g).takeIf { it.isNotEmpty() }?.let { list ->
             append("\n\n*").append(s.detailRides).append("*")
             for (e in list) {
@@ -168,16 +186,19 @@ object YatriDetails {
         }
         if (Part.DUTY in parts) duties(o, g).takeIf { it.isNotEmpty() }?.let { list ->
             append("\n\n*").append(s.detailDuty).append("*")
-            for ((e, d) in list) {
-                append("\n✅ ").append(d.title).append(paren(dutyWhen(s, e, d)))
+            for (j in list) {
+                val e = j.event
+                val d = j.duty
+                append("\n✅ ").append(d.title).append(paren(dutyWhen(s, e, d))).append(under(s, j))
                 val at = d.venue.ifBlank { e.venue }
                 if (at.isNotBlank() && !d.title.contains(at)) append(" 📍 ").append(at)
             }
         }
         if (Part.SEVA in parts) turns(o, g).takeIf { it.isNotEmpty() }?.let { list ->
             append("\n\n*").append(s.detailSeva).append("*")
-            for ((e, d) in list) {
-                append("\n🪔 ").append(e.name).append(paren(turnWhen(s, e, d)))
+            for (j in list) {
+                val e = j.event
+                append("\n🪔 ").append(e.name).append(paren(turnWhen(s, e, j.duty))).append(under(s, j))
                 if (e.venue.isNotBlank()) append(" 📍 ").append(e.venue)
             }
         }
@@ -202,10 +223,11 @@ object YatriDetails {
     }
 
     /** A few lines for one person of several: seat on each train, room in each place, duties, turns. */
-    private fun person(s: Strings, o: Occasion, g: Guest, parts: Set<Part>, mobile: Boolean): String = buildString {
+    private fun person(s: Strings, o: Occasion, g: Guest, parts: Set<Part>, mobile: Boolean, groupName: String = ""): String = buildString {
         append("*").append(if (g.no > 0) s.memberNo(g.no) + " " else "").append(g.name).append("*")
         if (g.count > 1) append(" (").append(s.peopleN(g.count)).append(")")
         if (mobile && g.phone.isNotBlank()) append(" 📞 ").append(g.phone)
+        append(groups(s, o, g, except = groupName))
         if (Part.RIDES in parts) {
             val seats = rides(o, g).filter { g.ticket(it.id) != null }.joinToString(" · ") { e -> (e.journey?.number?.ifBlank { null } ?: e.name) + ": " + seat(s, e, g) }
             if (seats.isNotBlank()) append("\n🚆 ").append(seats)
@@ -214,8 +236,8 @@ object YatriDetails {
             val rooms = o.roomsOf(g).joinToString(" · ") { (st, r) -> place(st) + ": " + s.roomLabel(r.name, Stays.isNumberLike(r.name)) }
             if (rooms.isNotBlank()) append("\n🏨 ").append(rooms)
         }
-        if (Part.DUTY in parts) for ((e, d) in duties(o, g)) append("\n✅ ").append(d.title).append(paren(dutyWhen(s, e, d)))
-        if (Part.SEVA in parts) for ((e, d) in turns(o, g)) append("\n🪔 ").append(e.name).append(paren(turnWhen(s, e, d)))
+        if (Part.DUTY in parts) for (j in duties(o, g)) append("\n✅ ").append(j.duty.title).append(paren(dutyWhen(s, j.event, j.duty))).append(under(s, j))
+        if (Part.SEVA in parts) for (j in turns(o, g)) append("\n🪔 ").append(j.event.name).append(paren(turnWhen(s, j.event, j.duty))).append(under(s, j))
     }
 
     /** A family on one mobile: one message with everyone in it. */
@@ -231,7 +253,7 @@ object YatriDetails {
         val bodies = ArrayList<StringBuilder>()
         bodies += StringBuilder(common(s, o, guests, parts))
         for (g in guests) {
-            val text = person(s, o, g, parts, mobiles)
+            val text = person(s, o, g, parts, mobiles, groupName = name)
             if (bodies.last().length + text.length > PART_LENGTH) bodies += StringBuilder()
             bodies.last().append("\n\n").append(text)
         }

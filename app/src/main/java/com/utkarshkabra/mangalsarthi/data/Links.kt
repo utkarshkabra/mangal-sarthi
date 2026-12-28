@@ -45,6 +45,24 @@ class Links private constructor(private val o: Occasion) {
         return o.people.firstOrNull { it.phone == g.phone && guest(it) == null }
     }
 
+    /**
+     * Every entry in the People list that is this yatri: their own, a second one made for them by mistake, and one
+     * under another name with their mobile when nobody else on the yatra has it. Duties may have been given to
+     * any of these. The text is that other name, or "" when the name agrees.
+     */
+    fun entries(g: Guest): List<Pair<Person, String>> {
+        val own = person(g)
+        val more = if (g.phone.isBlank()) emptyList() else {
+            val alone = o.guests.count { it.phone == g.phone } == 1
+            o.people.filter { it.phone == g.phone && it.id != own?.id && guest(it) == null }.mapNotNull { p ->
+                // By the Hindi as well: the English beside it may have been typed wrong.
+                val alike = closeness(words(g.name, g.nameEn), words(p.name, p.nameEn)) > 0 || closeness(words(g.name, ""), words(p.name, "")) > 0
+                if (alike) p to "" else if (alone) p to p.name else null
+            }
+        }
+        return listOfNotNull(own?.let { it to "" }) + more
+    }
+
     /** The yatri for a person, or else the only yatri with the same mobile. */
     fun guestOrMate(p: Person): Guest? = guest(p) ?: o.guests.firstOrNull { mate(it)?.id == p.id }
 
