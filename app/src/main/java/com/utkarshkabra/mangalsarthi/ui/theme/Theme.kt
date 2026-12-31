@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.utkarshkabra.mangalsarthi.R
+import com.utkarshkabra.mangalsarthi.i18n.S
 
 /**
  * The app's colour skins. Kumkum is the default; people pick one when they start the app
@@ -98,8 +99,21 @@ val Mukta = FontFamily(
     Font(R.font.mukta_bold, FontWeight.ExtraBold),
 )
 
-/** Festive lettering for the occasion name on the आज screen. */
-val Yatra = FontFamily(Font(R.font.yatra_one, FontWeight.Normal))
+private val TiroHindi = FontFamily(Font(R.font.tiro_hindi, FontWeight.Normal))
+private val TiroMarathi = FontFamily(Font(R.font.tiro_marathi, FontWeight.Normal))
+
+/**
+ * Traditional lettering for the app's name and large headings (24 sp and above), in the letter shapes of the
+ * chosen language. It has one thickness only, so it is never made bold and small headings stay in Mukta.
+ * Its matras reach far above and below the letters: a line needs 1.4 times the letter size.
+ */
+@Composable
+fun headingStyle(size: Int): TextStyle = MaterialTheme.typography.headlineSmall.copy(
+    fontFamily = if (S.code == "mr") TiroMarathi else TiroHindi,
+    fontWeight = FontWeight.Normal,
+    fontSize = size.sp,
+    lineHeight = (size * 1.42f).sp,
+)
 
 /** Header colour band of the current skin, from its main colour to its deep shade. */
 @Composable

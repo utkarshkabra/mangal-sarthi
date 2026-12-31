@@ -660,7 +660,8 @@ object PlanPdf {
         private val regular: Typeface = ResourcesCompat.getFont(context, R.font.mukta_regular) ?: Typeface.DEFAULT
         private val semibold: Typeface = ResourcesCompat.getFont(context, R.font.mukta_semibold) ?: Typeface.DEFAULT_BOLD
         private val bold: Typeface = ResourcesCompat.getFont(context, R.font.mukta_bold) ?: Typeface.DEFAULT_BOLD
-        private val display: Typeface = ResourcesCompat.getFont(context, R.font.yatra_one) ?: bold
+        private val display: Typeface =
+            ResourcesCompat.getFont(context, if (s.code == "mr") R.font.tiro_marathi else R.font.tiro_hindi) ?: regular
 
         private val primary = skin.primary.toArgb()
         private val deep = skin.deep.toArgb()
@@ -681,10 +682,11 @@ object PlanPdf {
         private fun layout(
             text: CharSequence, p: TextPaint, width: Float,
             align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, maxLines: Int = Int.MAX_VALUE,
+            spacing: Float = 1.0f,
         ): StaticLayout =
             StaticLayout.Builder.obtain(text, 0, text.length, p, width.toInt().coerceAtLeast(1))
                 .setAlignment(align)
-                .setLineSpacing(0f, 1.0f)
+                .setLineSpacing(0f, spacing)
                 .setIncludePad(false)
                 .setMaxLines(maxLines)
                 .setEllipsize(if (maxLines == Int.MAX_VALUE) null else TextUtils.TruncateAt.END)
@@ -750,7 +752,7 @@ object PlanPdf {
             c.drawRoundRect(RectF(l, yy, r, yy + band), 6f, 6f, fill)
             fill.shader = null
             val dl = if (dates.isNotBlank()) layout(dates, paint(semibold, 8.5f, white), 90f, Layout.Alignment.ALIGN_OPPOSITE, 1) else null
-            val nl = layout(o.name, paint(display, 12.5f, white), wd - 16f - (dl?.let { 96f } ?: 0f), maxLines = 1)
+            val nl = layout(o.name, paint(semibold, 12f, white), wd - 16f - (dl?.let { 96f } ?: 0f), maxLines = 1)
             put(nl, l + 8f, yy + (band - nl.height) / 2f)
             dl?.let { put(it, r - 8f - 90f, yy + (band - it.height) / 2f) }
             yy += band + 6f
@@ -822,10 +824,11 @@ object PlanPdf {
 
             val right = layout(listOf(Fmt.occasionRange(o, s), s.appName).filter { it.isNotBlank() }.joinToString("\n"), paint(semibold, 10f, white), 150f, Layout.Alignment.ALIGN_OPPOSITE)
             put(right, W - M - 150f, 30f)
-            val name = layout(o.name, paint(display, 24f, white), CW - 165f, maxLines = 2)
-            put(name, M, 24f)
+            // This font's matras reach outside its line, so it gets room above, between and below.
+            val name = layout(o.name, paint(display, 24f, white), CW - 165f, maxLines = 2, spacing = 1.42f)
+            put(name, M, 28f)
             val sub = layout(title, paint(semibold, 13f, white), CW - 165f, maxLines = 1)
-            put(sub, M, 24f + name.height + 4f)
+            put(sub, M, 28f + name.height + 5f)
             y = band + 20f
         }
 
