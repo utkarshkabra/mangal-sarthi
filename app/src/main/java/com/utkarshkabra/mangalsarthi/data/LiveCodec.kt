@@ -84,7 +84,30 @@ internal object LiveCodec {
         return obj
     }
 
-    fun build(occId: String, key: String, metaFields: Any?, items: List<Doc>, local: Occasion?): Occasion? {
+    /**
+     * The plan from its stored items. One item that cannot be read (half of a record left behind when someone
+     * edited it just as another person deleted it) is left out, so it never stops the whole plan from updating.
+     */
+    fun build(occId: String, key: String, metaFields: Any?, items: List<Doc>, local: Occasion?): Occasion? =
+        runCatching { assemble(occId, key, metaFields, items, local) }
+            .getOrElse { assemble(occId, key, metaFields, items.filter { readable(key, it) }, local) }
+
+    /** Whether this item on its own is a whole record. */
+    private fun readable(key: String, doc: Doc): Boolean = runCatching {
+        val obj = JsonObject(open(key, doc.id, doc.fields) + ("i" to JsonPrimitive(doc.id.substringAfter('_'))))
+        when (doc.kind) {
+            "e" -> AppJson.decodeFromJsonElement(Event.serializer(), obj)
+            "d" -> AppJson.decodeFromJsonElement(Duty.serializer(), JsonObject(obj - "ev"))
+            "p" -> AppJson.decodeFromJsonElement(Person.serializer(), obj)
+            "v" -> AppJson.decodeFromJsonElement(Vendor.serializer(), obj)
+            "s" -> AppJson.decodeFromJsonElement(Stay.serializer(), obj)
+            "r" -> AppJson.decodeFromJsonElement(Room.serializer(), JsonObject(obj - "sv"))
+            "g" -> AppJson.decodeFromJsonElement(Guest.serializer(), obj)
+            "t" -> AppJson.decodeFromJsonElement(YatriGroup.serializer(), obj)
+        }
+    }.isSuccess
+
+    private fun assemble(occId: String, key: String, metaFields: Any?, items: List<Doc>, local: Occasion?): Occasion? {
         val metaObj = open(key, "meta", metaFields)
         if (metaObj["n"] == null) return null   // the owner has not finished putting it up yet
         val events = ArrayList<Pair<String, JsonObject>>()

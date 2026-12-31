@@ -65,6 +65,7 @@ object ReminderScheduler {
         val out = ArrayList<Planned>()
         val loudHere = Prefs.loudDuties
         for (o in Repo.occasions.value) {
+            if (o.sample) continue
             val me = o.personByPhone(profile.phone)
             val role = o.roleOf(profile.phone)
             val iCanEdit = role >= Role.COLLABORATOR || (o.organizerPhone.isBlank())

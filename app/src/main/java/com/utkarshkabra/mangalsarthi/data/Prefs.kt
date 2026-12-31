@@ -83,6 +83,14 @@ object Prefs {
         get() = sp.getString("live", "{}") ?: "{}"
         set(v) { sp.edit().putString("live", v).apply() }
 
+    /** For the background check: when the plan on the server had last changed when this phone fetched it. */
+    fun liveSyncedAt(occId: String): Long = sp.getLong("liveSynced_$occId", 0L)
+    fun setLiveSyncedAt(occId: String, at: Long) { sp.edit().putLong("liveSynced_$occId", at).apply() }
+
+    /** For the background check: when this phone last fetched every item of the plan. */
+    fun liveFullAt(occId: String): Long = sp.getLong("liveFull_$occId", 0L)
+    fun setLiveFullAt(occId: String, at: Long) { sp.edit().putLong("liveFull_$occId", at).apply() }
+
     /** When you last tapped "देख लिया" (seen) for an aayojan's changes. */
     fun seenAt(occId: String): Long = sp.getLong("seen_$occId", 0L)
 

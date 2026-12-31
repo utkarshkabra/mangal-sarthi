@@ -46,6 +46,8 @@ data class Occasion(
     @SerialName("nsv") val noSeva: Boolean = false,
     /** Groups of yatris the organisers made themselves ("पाठ टीम 1"); not the same as [Guest.through]. */
     @SerialName("gr") val groups: List<YatriGroup> = emptyList(),
+    /** One of the app's sample plans, with invented people: no reminders, no calls, never live. See [Samples]. */
+    @SerialName("smp") val sample: Boolean = false,
 ) {
     companion object {
         const val YATRA = "yatra"
