@@ -60,6 +60,7 @@ import com.utkarshkabra.mangalsarthi.data.Phones
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
 import com.utkarshkabra.mangalsarthi.data.Role
+import com.utkarshkabra.mangalsarthi.data.Samples
 import com.utkarshkabra.mangalsarthi.data.Snapshots
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.S
@@ -99,6 +100,11 @@ import com.utkarshkabra.mangalsarthi.i18n.restoreItem
 import com.utkarshkabra.mangalsarthi.i18n.restoreNone
 import com.utkarshkabra.mangalsarthi.i18n.restorePlan
 import com.utkarshkabra.mangalsarthi.i18n.restored
+import com.utkarshkabra.mangalsarthi.i18n.sampleDelete
+import com.utkarshkabra.mangalsarthi.i18n.sampleDeleteHelp
+import com.utkarshkabra.mangalsarthi.i18n.sampleRestart
+import com.utkarshkabra.mangalsarthi.i18n.sampleRestartHelp
+import com.utkarshkabra.mangalsarthi.i18n.sampleTag
 import com.utkarshkabra.mangalsarthi.i18n.seenAction
 import com.utkarshkabra.mangalsarthi.i18n.seenAtText
 import com.utkarshkabra.mangalsarthi.i18n.stateLine
@@ -242,7 +248,7 @@ private class Care(o: Occasion, myPhone: String) {
     val lastDay: LocalDate? = o.dateRange()?.second
     val over = lastDay == null || LocalDate.now().isAfter(lastDay)
     /** An organiser can't remove the aayojan while others depend on them, unless it has ended. */
-    val mayRemove = !organiser || o.ended || candidates.isEmpty()
+    val mayRemove = !organiser || o.ended || candidates.isEmpty() || o.sample
 }
 
 private enum class CareDialog { LEAVE, HAND_OVER, END, REOPEN, RESTORE }
@@ -251,6 +257,7 @@ private enum class CareDialog { LEAVE, HAND_OVER, END, REOPEN, RESTORE }
 @Composable
 fun CareSection(nav: NavController, o: Occasion) {
     val s = S
+    if (o.sample) { SampleCare(nav, o); return }
     val profile by Prefs.profile.collectAsState()
     val care = Care(o, profile.phone)
     var dialog by remember { mutableStateOf<CareDialog?>(null) }
@@ -276,6 +283,36 @@ fun CareSection(nav: NavController, o: Occasion) {
     ) { dialog = CareDialog.LEAVE }
 
     CareDialogs(nav, o, dialog) { dialog = null }
+}
+
+/** A sample plan is only started again or deleted; there is nobody to hand it over to. */
+@Composable
+private fun SampleCare(nav: NavController, o: Occasion) {
+    val s = S
+    val context = LocalContext.current
+    var restart by remember { mutableStateOf(false) }
+    var delete by remember { mutableStateOf(false) }
+    fun home() = nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } }
+
+    SectionHeader(s.sampleTag)
+    CareButton(Icons.Default.History, s.sampleRestart, s.sampleRestartHelp) { restart = true }
+    CareButton(Icons.AutoMirrored.Filled.ExitToApp, s.sampleDelete, s.sampleDeleteHelp, danger = true) { delete = true }
+
+    if (restart) AlertDialog(
+        onDismissRequest = { restart = false },
+        title = { Text(s.sampleRestart) },
+        text = { Text(s.sampleRestartHelp) },
+        confirmButton = {
+            TextButton(onClick = {
+                restart = false
+                val kind = Samples.kindOf(o)
+                home()
+                if (kind != null) Samples.add(context, kind)
+            }) { Text(s.sampleRestart) }
+        },
+        dismissButton = { TextButton(onClick = { restart = false }) { Text(s.cancel) } },
+    )
+    if (delete) ConfirmDelete(o.name, onConfirm = { home(); Repo.delete(o.id) }, onDismiss = { delete = false })
 }
 
 /** The ⋮ menu for people who can't open the settings (karyakartas, or anyone once the aayojan has ended). */

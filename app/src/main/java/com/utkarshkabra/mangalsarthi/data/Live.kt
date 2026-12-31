@@ -3,7 +3,10 @@ package com.utkarshkabra.mangalsarthi.data
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -28,6 +31,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import java.util.Date
 
 /**
  * Live sync: an occasion's plan kept on Firebase (Mumbai) so every member's phone sees changes at once.
@@ -63,6 +67,11 @@ object Live {
     private const val MEMBERS = "members"
     private const val KEYS = "keys"
     private const val STATUS = "status"
+
+    // The background check: everything once a day, only what changed in between.
+    private const val FULL_EVERY_MS = 24 * 60 * 60_000L
+    private const val SETTLE_MS = 3 * 60_000L
+    private const val MARGIN_MS = 5 * 60_000L
     const val EDIT = "e"
     const val VIEW = "v"
 
@@ -139,6 +148,7 @@ object Live {
 
     /** Puts this occasion on the server and makes this phone its owner. Needs the internet. */
     suspend fun goLive(o: Occasion): Result<Info> = runCatching {
+        if (o.sample) throw LiveException(Problem.REFUSED)
         val d = db ?: throw LiveException(Problem.NOT_SET_UP)
         _links.value[o.id]?.let { return@runCatching it }
         val uid = online { signIn() }
@@ -307,15 +317,42 @@ object Live {
         for (occId in _links.value.keys) {
             val ref = d.collection(OCC).document(occId)
             val meta = runCatching { online { ref.get(Source.SERVER).await() } }.getOrNull() ?: continue
-            val items = runCatching { online { ref.collection(ITEMS).get(Source.SERVER).await() } }.getOrNull() ?: continue
+            // Every edit also changes the occasion's own document. When that is as it was, one read is enough.
+            val now = System.currentTimeMillis()
+            val changedAt = meta.getTimestamp("u")?.toDate()?.time ?: 0L
+            val last = Prefs.liveSyncedAt(occId)
+            val fullLately = now - Prefs.liveFullAt(occId) in 0 until FULL_EVERY_MS
+            if (fullLately && changedAt > 0 && changedAt == last && Repo.get(occId) != null) continue
+            var items = if (fullLately && last > 0) changedItems(ref, last) else null
+            if (items == null) {
+                items = runCatching { online { ref.collection(ITEMS).get(Source.SERVER).await() } }.getOrNull() ?: continue
+                Prefs.setLiveFullAt(occId, now)
+            }
+            val latest = items
             withContext(Dispatchers.Main) {
                 metaSnaps[occId] = meta
-                itemSnaps[occId] = items
+                itemSnaps[occId] = latest
                 rebuild(occId)
+                if (!latest.metadata.hasPendingWrites() && !meta.metadata.hasPendingWrites()) _synced.value = _synced.value + occId
             }
+            // An edit of the last minutes may still be arriving piece by piece: look again next time.
+            Prefs.setLiveSyncedAt(occId, if (now - changedAt > SETTLE_MS) changedAt else changedAt - 1)
         }
         withContext(Dispatchers.Main) { ChangeAlerts.flushAll(appContext) }
     }
+
+    /**
+     * Only the items changed since [last] are fetched; the rest are already kept on this phone by Firestore.
+     * The server's count of items shows whether any were deleted. Null when the two don't agree (or on any
+     * problem): then everything is fetched.
+     */
+    private suspend fun changedItems(ref: DocumentReference, last: Long): QuerySnapshot? = runCatching {
+        val items = ref.collection(ITEMS)
+        online { items.whereGreaterThan("u", Timestamp(Date(last - MARGIN_MS))).get(Source.SERVER).await() }
+        val count = online { items.count().get(AggregateSource.SERVER).await() }.count
+        val kept = online { items.get(Source.CACHE).await() }
+        if (kept.size().toLong() == count) kept else null
+    }.getOrNull()
 
     private suspend fun signIn(): String {
         val a = auth ?: throw LiveException(Problem.NOT_SET_UP)
@@ -357,19 +394,25 @@ object Live {
         runCatching {
             val ref = d.collection(OCC).document(now.id)
             // Each write is its own request: Firestore queues them while offline and sends them in order.
-            val metaFields = LiveCodec.changed(info.key, "meta", old?.let { LiveCodec.meta(it) }, LiveCodec.meta(now))
-            if (metaFields.isNotEmpty()) {
-                ref.set(mapOf("m" to metaFields, "u" to FieldValue.serverTimestamp()), SetOptions.merge())
-            }
             val before = old?.let { LiveCodec.items(it) } ?: emptyMap()
             val after = LiveCodec.items(now)
             for ((docId, item) in after) {
                 val fields = LiveCodec.changed(info.key, docId, before[docId]?.second, item.second)
                 if (fields.isEmpty()) continue
-                ref.collection(ITEMS).document(docId)
-                    .set(mapOf("k" to item.first, "f" to fields, "u" to FieldValue.serverTimestamp()), SetOptions.merge())
+                val doc = ref.collection(ITEMS).document(docId)
+                if (docId in before) {
+                    // An update never brings back a record someone else has just deleted; the server refuses it instead.
+                    doc.update(fields.mapKeys { "f." + it.key } + mapOf("k" to item.first, "u" to FieldValue.serverTimestamp()))
+                } else {
+                    doc.set(mapOf("k" to item.first, "f" to fields, "u" to FieldValue.serverTimestamp()), SetOptions.merge())
+                }
             }
             for (docId in before.keys - after.keys) ref.collection(ITEMS).document(docId).delete()
+            // Last, so a phone that sees the occasion's own document change finds the items already there.
+            val metaFields = LiveCodec.changed(info.key, "meta", old?.let { LiveCodec.meta(it) }, LiveCodec.meta(now))
+            if (metaFields.isNotEmpty()) {
+                ref.set(mapOf("m" to metaFields, "u" to FieldValue.serverTimestamp()), SetOptions.merge())
+            }
         }
     }
 
