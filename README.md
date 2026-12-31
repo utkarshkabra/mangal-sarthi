@@ -20,6 +20,7 @@ details) and **1 hour** before their duty. Plans are shared on WhatsApp as a lin
 - "Share a day's plan": any day, morning or whole day, in time order
 - "Tell the organiser": ✅ done, 🚶 on my way, 🆘 need help, straight to WhatsApp
 - Hindi, English, Marathi
+- Two sample plans to look around in, a wedding and a yatra (all people and numbers in them are invented)
 
 ## How sharing works
 
