@@ -148,7 +148,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.1")
 }
 
-// Mukta (text) and Yatra One (occasion names), both SIL Open Font License, made for Devanagari.
+// Mukta (text) and Tiro Devanagari (large headings; its Marathi cut for Marathi), all SIL Open Font License.
 // They are downloaded at build time from the Google Fonts repository, pinned to one commit and
 // checked by SHA-256, so this repo holds no binary font files.
 val fontsCommit = "4662aa00aa3cbe69de11428b65ead922c2ab9683"
@@ -157,7 +157,8 @@ val fontFiles = listOf(
     Triple("mukta_medium", "ofl/mukta/Mukta-Medium.ttf", "4db18bd8f19582607e8a6af0c4bf158b4b3378b426e42ad39d444d216c70074c"),
     Triple("mukta_semibold", "ofl/mukta/Mukta-SemiBold.ttf", "f437fb098f8f29acb8628617cb2682f0780ef22fa8b0443de1f66090c36e510a"),
     Triple("mukta_bold", "ofl/mukta/Mukta-Bold.ttf", "7d22891cd57507b04af95a67ffaf59b7073b3595a27d1cfbbcefb418de820a12"),
-    Triple("yatra_one", "ofl/yatraone/YatraOne-Regular.ttf", "c47a94a4edf30f4eae0ca1c84777f4b70bc350221b6249de6b64fefdded2d3cd"),
+    Triple("tiro_hindi", "ofl/tirodevanagarihindi/TiroDevanagariHindi-Regular.ttf", "d2abcb4d352f0bfab91632df5d9c8173882073c182e662fa731a5a738e6681d7"),
+    Triple("tiro_marathi", "ofl/tirodevanagarimarathi/TiroDevanagariMarathi-Regular.ttf", "8e1d4edf924c0685f1383d0d37aa7c4662103d2e485e53b535b4528af5acd966"),
 )
 
 val fetchFonts by tasks.registering {
