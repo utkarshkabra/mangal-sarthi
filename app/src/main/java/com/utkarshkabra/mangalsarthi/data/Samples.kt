@@ -1,7 +1,6 @@
 package com.utkarshkabra.mangalsarthi.data
 
 import android.content.Context
-import com.utkarshkabra.mangalsarthi.share.PlanLink
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -11,23 +10,36 @@ import java.time.temporal.ChronoUnit
  * give no reminders, never call or message their invented numbers, and can't be made live.
  */
 object Samples {
-    /** [lastDayIn]: the sample's last day is always this many days away, so it is about to happen. */
-    enum class Kind(val id: String, val file: String, val lastDayIn: Long) {
-        WEDDING("547uyzkg", "samples/wedding.txt", 6),
-        YATRA("ykh9dpui", "samples/yatra.txt", 8),
+    /**
+     * [parts]: the plan is in this many files (assets/samples), each holding some of its lists.
+     * [lastDayIn]: the sample's last day is always this many days away, so it is about to happen.
+     */
+    enum class Kind(val id: String, val file: String, val parts: Int, val lastDayIn: Long) {
+        WEDDING("547uyzkg", "wedding", 2, 6),
+        YATRA("ykh9dpui", "yatra", 3, 8),
     }
 
     fun kindOf(o: Occasion): Kind? = if (o.sample) Kind.entries.firstOrNull { it.id == o.id } else null
 
     /** Adds the sample (or starts it afresh) with this phone's owner as its organiser. Null if it can't be read. */
     fun add(context: Context, kind: Kind): Occasion? {
-        val text = runCatching { context.assets.open(kind.file).bufferedReader().use { it.readText().trim() } }.getOrNull() ?: return null
-        val plan = PlanLink.decode(text) ?: return null
+        val plan = runCatching { read(context, kind) }.getOrNull() ?: return null
         val me = Prefs.profile.value
         val ready = prepare(plan, kind, me.name, me.phone, LocalDate.now(), System.currentTimeMillis())
         Repo.write(ready)
         return ready
     }
+
+    private fun read(context: Context, kind: Kind): Occasion =
+        (1..kind.parts).map { i ->
+            val text = context.assets.open("samples/${kind.file}-$i.json").bufferedReader().use { it.readText() }
+            AppJson.decodeFromString(Occasion.serializer(), text)
+        }.reduce { a, b ->
+            a.copy(
+                events = a.events + b.events, people = a.people + b.people, vendors = a.vendors + b.vendors,
+                stays = a.stays + b.stays, guests = a.guests + b.guests, groups = a.groups + b.groups,
+            )
+        }
 
     fun prepare(plan: Occasion, kind: Kind, myName: String, myPhone: String, today: LocalDate, now: Long): Occasion {
         val named = HindiNames.newPerson(myName, myPhone)
