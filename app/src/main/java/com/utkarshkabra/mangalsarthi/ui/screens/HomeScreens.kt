@@ -81,11 +81,13 @@ import com.utkarshkabra.mangalsarthi.data.Phones
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Profile
 import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.data.Samples
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
 import com.utkarshkabra.mangalsarthi.i18n.Langs
 import com.utkarshkabra.mangalsarthi.i18n.S
 import com.utkarshkabra.mangalsarthi.i18n.appColour
 import com.utkarshkabra.mangalsarthi.i18n.appColourHelp
+import com.utkarshkabra.mangalsarthi.i18n.sampleTag
 import com.utkarshkabra.mangalsarthi.i18n.updateNow
 import com.utkarshkabra.mangalsarthi.i18n.yatraPlan
 import com.utkarshkabra.mangalsarthi.i18n.yatris
@@ -100,10 +102,12 @@ import com.utkarshkabra.mangalsarthi.ui.components.DutyCard
 import com.utkarshkabra.mangalsarthi.ui.components.EmptyState
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
+import com.utkarshkabra.mangalsarthi.ui.components.SampleCards
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.components.SkinPicker
 import com.utkarshkabra.mangalsarthi.ui.components.Tag
 import com.utkarshkabra.mangalsarthi.ui.theme.Accent
+import com.utkarshkabra.mangalsarthi.ui.theme.headingStyle
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -139,7 +143,7 @@ fun OnboardingScreen() {
             ) {
                 Icon(Icons.Default.Celebration, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
             }
-            Text(s.appName, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(s.appName, style = headingStyle(32), color = Color.White)
             Text(s.tagline, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.9f))
         }
         Column(
@@ -193,6 +197,7 @@ private fun upcomingFor(occasions: List<Occasion>, profile: Profile): List<Upcom
     val now = LocalDateTime.now().minusHours(2)
     val out = ArrayList<UpcomingDuty>()
     for (o in occasions) {
+        if (o.sample) continue
         val me = o.personByPhone(profile.phone) ?: continue
         for ((e, d) in o.allDuties()) {
             if (me.id !in d.personIds) continue
@@ -317,6 +322,11 @@ fun HomeScreen(nav: NavController) {
             items(occasions.filter { !isYatra(it) }, key = { it.id }) { o ->
                 OccasionCard(o, profile.phone) { nav.navigate(Routes.occ(o.id)) }
             }
+            // Until there is a plan of their own, people can look around in a sample one.
+            if (occasions.none { !it.sample }) {
+                val left = Samples.Kind.entries.filter { k -> occasions.none { it.id == k.id } }
+                if (left.isNotEmpty()) item(key = "samples") { SampleCards(nav, left) }
+            }
         }
     }
 
@@ -347,6 +357,7 @@ private fun OccasionCard(o: Occasion, myPhone: String, yatra: Boolean = false, o
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (o.sample) Pill(s.sampleTag, color = MaterialTheme.colorScheme.tertiaryContainer, textColor = MaterialTheme.colorScheme.onTertiaryContainer)
             if (yatra) {
                 Pill(s.yatraPlan, icon = Icons.Default.Train)
                 if (o.guests.isNotEmpty()) Pill(s.yatris + " " + o.guests.sumOf { it.count })

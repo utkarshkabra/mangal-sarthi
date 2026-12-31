@@ -79,6 +79,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.IconLine
 import com.utkarshkabra.mangalsarthi.ui.components.Pill
 import com.utkarshkabra.mangalsarthi.ui.components.ProgressRing
 import com.utkarshkabra.mangalsarthi.ui.components.SamagriBar
+import com.utkarshkabra.mangalsarthi.ui.components.SampleNote
 import com.utkarshkabra.mangalsarthi.ui.components.TimelineEvent
 import com.utkarshkabra.mangalsarthi.ui.components.Toran
 import com.utkarshkabra.mangalsarthi.ui.components.doneCount
@@ -86,7 +87,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.dutyTiming
 import com.utkarshkabra.mangalsarthi.ui.components.eventLook
 import com.utkarshkabra.mangalsarthi.ui.components.nextDay
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
-import com.utkarshkabra.mangalsarthi.ui.theme.Yatra
+import com.utkarshkabra.mangalsarthi.ui.theme.headingStyle
 import com.utkarshkabra.mangalsarthi.ui.theme.skinBrush
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -167,7 +168,7 @@ fun TodayTab(
                 )
                 Text(
                     o.name,
-                    fontFamily = Yatra, fontSize = 34.sp, lineHeight = 42.sp, color = Color.White,
+                    style = headingStyle(34), color = Color.White,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val parts = listOf(
@@ -236,6 +237,8 @@ fun TodayTab(
         }
 
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (o.sample) SampleNote()
+
             // ---- A yatra: next food stop, route, places, yatris, work by stage ----
             if (isYatra(o)) YatraTodayPart(nav, o, canEdit, showYatris)
 
