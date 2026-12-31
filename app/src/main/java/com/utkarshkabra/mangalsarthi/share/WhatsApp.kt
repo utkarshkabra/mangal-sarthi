@@ -7,6 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
+import com.utkarshkabra.mangalsarthi.data.Prefs
+import com.utkarshkabra.mangalsarthi.data.Samples
+import com.utkarshkabra.mangalsarthi.i18n.Langs
+import com.utkarshkabra.mangalsarthi.i18n.sampleNumber
 
 object WhatsApp {
     private val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
@@ -46,8 +50,16 @@ object WhatsApp {
         }
     }
 
+    /** A sample plan's number may belong to someone real: say so instead of calling or messaging it. */
+    private fun invented(context: Context, phone: String): Boolean {
+        if (!Samples.isInvented(phone)) return false
+        Toast.makeText(context, Langs.of(Prefs.profile.value.lang).sampleNumber, Toast.LENGTH_LONG).show()
+        return true
+    }
+
     /** Opens a chat with one person (10-digit Indian number) with the text ready. */
     fun chat(context: Context, phone: String, text: String) {
+        if (invented(context, phone)) return
         if ((text.contains(PlanLink.MARKER) || text.length > 1800) && installed(context) != null) {
             share(context, text, jid = "91$phone@s.whatsapp.net")
             return
@@ -63,13 +75,14 @@ object WhatsApp {
     }
 
     fun sms(context: Context, phone: String, text: String) {
+        if (invented(context, phone)) return
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).putExtra("sms_body", text)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
     }
 
     fun call(context: Context, phone: String) {
-        if (phone.isBlank()) return
+        if (phone.isBlank() || invented(context, phone)) return
         val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
     }
