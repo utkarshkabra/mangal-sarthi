@@ -366,7 +366,7 @@ private fun OccasionActions(nav: NavController, o: Occasion, canEdit: Boolean, o
                     leadingIcon = { Icon(Icons.Default.CloudDone, contentDescription = null, tint = LeafGreen) },
                     onClick = { menu = false; liveDialog = true },
                 )
-            } else if (canEdit && Live.available) {
+            } else if (canEdit && Live.available && !o.sample) {
                 DropdownMenuItem(
                     text = { Column { Text(s.liveMenu, fontWeight = FontWeight.SemiBold); Text(s.liveMenuHelp, style = MaterialTheme.typography.bodySmall) } },
                     leadingIcon = { Icon(Icons.Default.CloudUpload, contentDescription = null, tint = LeafGreen) },
@@ -782,7 +782,7 @@ private fun VendorTile(v: Vendor, canEdit: Boolean, modifier: Modifier, onEdit: 
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             IconBadge(look.icon, look.color, 40.dp)
             Text(v.category, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // "एंकर – माही कालानी" already holds the name; don't say it twice.
+            // "एंकर – काव्या शर्मा" already holds the name; don't say it twice.
             if (v.name.isNotBlank() && !v.category.contains(v.name.trim())) Text(v.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (hasPhone) {
                 Text(Phones.pretty(v.phone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

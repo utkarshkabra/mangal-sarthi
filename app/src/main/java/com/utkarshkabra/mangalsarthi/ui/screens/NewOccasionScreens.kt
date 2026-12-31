@@ -52,6 +52,7 @@ import com.utkarshkabra.mangalsarthi.data.Dates
 import com.utkarshkabra.mangalsarthi.data.PlanOps
 import com.utkarshkabra.mangalsarthi.data.Prefs
 import com.utkarshkabra.mangalsarthi.data.Repo
+import com.utkarshkabra.mangalsarthi.data.Samples
 import com.utkarshkabra.mangalsarthi.data.Templates
 import com.utkarshkabra.mangalsarthi.data.YatraTemplates
 import com.utkarshkabra.mangalsarthi.i18n.Fmt
@@ -71,6 +72,7 @@ import com.utkarshkabra.mangalsarthi.i18n.yatraNameHint
 import com.utkarshkabra.mangalsarthi.ui.Routes
 import com.utkarshkabra.mangalsarthi.ui.components.DateField
 import com.utkarshkabra.mangalsarthi.ui.components.MsTopBar
+import com.utkarshkabra.mangalsarthi.ui.components.SampleCards
 import com.utkarshkabra.mangalsarthi.ui.components.SaveBar
 import com.utkarshkabra.mangalsarthi.ui.components.SectionHeader
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
@@ -110,7 +112,7 @@ fun NewOccasionScreen(nav: NavController) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (occasions.isNotEmpty()) {
+            if (occasions.any { !it.sample }) {
                 item {
                     Card(
                         Modifier.fillMaxWidth().clickable { nav.navigate(Routes.COPY) },
@@ -166,6 +168,7 @@ fun NewOccasionScreen(nav: NavController) {
                     }
                 }
             }
+            item(key = "samples") { SampleCards(nav, listOf(if (yatra) Samples.Kind.YATRA else Samples.Kind.WEDDING)) }
         }
     }
 }
@@ -211,7 +214,9 @@ fun CreateFromTemplateScreen(nav: NavController, templateId: String) {
 @Composable
 fun CopyOccasionScreen(nav: NavController) {
     val s = S
-    val occasions by Repo.occasions.collectAsState()
+    val everything by Repo.occasions.collectAsState()
+    // A sample's people are invented, so it is never copied into a real plan.
+    val occasions = everything.filter { !it.sample }
     val profile by Prefs.profile.collectAsState()
     var sourceId by rememberSaveable { mutableStateOf(occasions.firstOrNull()?.id ?: "") }
     val source = occasions.firstOrNull { it.id == sourceId }
