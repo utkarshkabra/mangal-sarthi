@@ -79,6 +79,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.eventLook
 import com.utkarshkabra.mangalsarthi.ui.components.rememberLeaveGuard
 import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
+import com.utkarshkabra.mangalsarthi.ui.theme.headingStyle
 import com.utkarshkabra.mangalsarthi.ui.theme.skinBrush
 import java.time.LocalDate
 
@@ -282,7 +283,7 @@ private fun EventView(nav: NavController, o: Occasion, e: Event, canEdit: Boolea
                         IconBadge(look.icon, look.color, 52.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(e.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(e.name, style = headingStyle(26), color = Color.White)
                             IconLine(Icons.Default.Schedule, if (e.general) s.throughoutOccasion else Fmt.eventWhen(e, s), white)
                             if (e.venue.isNotBlank()) IconLine(Icons.Default.Place, e.venue, white)
                             if (e.notes.isNotBlank()) IconLine(Icons.Default.Info, e.notes, white)

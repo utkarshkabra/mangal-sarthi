@@ -135,6 +135,7 @@ import com.utkarshkabra.mangalsarthi.ui.components.rememberOccasion
 import com.utkarshkabra.mangalsarthi.ui.theme.LeafGreen
 import com.utkarshkabra.mangalsarthi.ui.theme.Maroon
 import com.utkarshkabra.mangalsarthi.ui.theme.WhatsAppGreen
+import com.utkarshkabra.mangalsarthi.ui.theme.headingStyle
 import com.utkarshkabra.mangalsarthi.ui.theme.skinBrush
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -491,7 +492,7 @@ private fun DutyView(nav: NavController, o: Occasion, event: Event, d: Duty, can
                 }
                 Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!event.general) Pill(event.name, Color.White.copy(alpha = 0.2f), Color.White, look.icon)
-                    Text(d.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(d.title, style = headingStyle(26), color = Color.White)
                     IconLine(Icons.Default.Schedule, Fmt.dutyWhen(event, d, s), white)
                     val venue = d.venue.ifBlank { event.venue }
                     if (venue.isNotBlank()) IconLine(Icons.Default.Place, venue, white)
